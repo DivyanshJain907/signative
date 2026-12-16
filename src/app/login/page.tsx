@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
+import { authOptions } from "@/auth";
 import { LoginForm } from "@/components/login-form";
-import { AuthorizationError, requireUser } from "@/lib/authorization";
+import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
 
 export const metadata: Metadata = { title: "Sign in" };
@@ -10,14 +11,11 @@ export default async function LoginPage({
 }: {
   searchParams: Promise<{ callbackUrl?: string }>;
 }) {
-  try {
-    const user = await requireUser();
-    redirect(user.role === "ADMIN" ? "/admin" : "/employee");
-  } catch (error) {
-    if (!(error instanceof AuthorizationError && error.status === 401)) {
-      throw error;
-    }
+  const session = await getServerSession(authOptions);
+  if (session?.user?.id) {
+    redirect(session.user.role === "ADMIN" ? "/admin" : "/employee");
   }
+
   const params = await searchParams;
   const callbackUrl =
     params.callbackUrl?.startsWith("/") && !params.callbackUrl.startsWith("//")

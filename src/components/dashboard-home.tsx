@@ -86,6 +86,7 @@ export function DashboardHome({ role }: { role: UserRole }) {
         </div>
         <Link
           href={isAdmin ? "/admin/quotations" : "/employee/new-quotation"}
+          prefetch={false}
           className="inline-flex h-10 items-center justify-center gap-2 self-start rounded-md bg-[#214f66] px-4 text-xs font-semibold text-white hover:bg-[#193f52] sm:self-auto"
         >
           {isAdmin ? "View quotations" : "Create quotation"}
@@ -127,6 +128,7 @@ export function DashboardHome({ role }: { role: UserRole }) {
             </div>
             <Link
               href={isAdmin ? "/admin/quotations" : "/employee/quotations"}
+              prefetch={false}
               className="text-xs font-semibold text-[#315d72] hover:underline"
             >
               View all
@@ -198,7 +200,7 @@ export function DashboardHome({ role }: { role: UserRole }) {
               {!data && !error && <div className="px-5 py-12 text-center text-xs text-slate-400">Loading activity…</div>}
             </div>
             <div className="border-t border-slate-100 px-5 py-3">
-              <Link href="/admin/audit" className="text-xs font-semibold text-[#315d72] hover:underline">
+              <Link href="/admin/audit" prefetch={false} className="text-xs font-semibold text-[#315d72] hover:underline">
                 Open audit logs
               </Link>
             </div>

@@ -69,6 +69,7 @@ export function DashboardShell({
     <div className="flex h-full flex-col">
       <Link
         href={role === "ADMIN" ? "/admin" : "/employee"}
+        prefetch={false}
         className="flex h-[76px] items-center gap-3 border-b border-slate-200 px-6"
       >
         <span className="grid size-9 place-items-center rounded-lg bg-[#214f66] text-white">
@@ -95,6 +96,7 @@ export function DashboardShell({
             <Link
               key={href}
               href={href}
+              prefetch={false}
               onClick={() => setMenuOpen(false)}
               className={`flex h-10 items-center gap-3 rounded-md px-3 text-[13px] transition-colors ${
                 active

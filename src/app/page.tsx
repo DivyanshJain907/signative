@@ -1,14 +1,10 @@
-import { AuthorizationError, requireUser } from "@/lib/authorization";
+import { authOptions } from "@/auth";
+import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
 
 export default async function Home() {
-  try {
-    const user = await requireUser();
-    redirect(user.role === "ADMIN" ? "/admin" : "/employee");
-  } catch (error) {
-    if (error instanceof AuthorizationError && error.status === 401) {
-      redirect("/login");
-    }
-    throw error;
-  }
+  const session = await getServerSession(authOptions);
+  if (!session?.user?.id) redirect("/login");
+
+  redirect(session.user.role === "ADMIN" ? "/admin" : "/employee");
 }
