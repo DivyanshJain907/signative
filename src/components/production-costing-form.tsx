@@ -1,0 +1,594 @@
+"use client";
+
+import { AlertCircle, ArrowLeft, ArrowRight, Plus, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { useEffect, useState, type ReactNode } from "react";
+import { Feedback } from "@/components/employee-manager";
+
+type QuotationOption = { _id: string; quotationNumber: string; status: string };
+type UpliftOption = { id: string; name: string; percentage?: number };
+type ProductPreset = {
+  id: string;
+  name: string;
+  productLength: number | null;
+  productBreadth: number | null;
+  paperLength: number;
+  paperBreadth: number;
+  gsm: number;
+  paperType: PaperType;
+  boxesPerSheet: number;
+};
+type PaperType =
+  | "SBS"
+  | "WHITE_BACK_DUPLEX"
+  | "GREY_BACK_DUPLEX"
+  | "ART_PAPER"
+  | "ART_CARD";
+type PaperForm = {
+  presetId: string;
+  length: string;
+  breadth: string;
+  gsm: string;
+  sheets: string;
+  boxesPerSheet: string;
+  paperType: PaperType;
+};
+type PvcEntry = {
+  material: "PVC_150_MICRON" | "PVC_250_MICRON" | "PET_250_MICRON" | "PET_300_MICRON";
+  length: string;
+  breadth: string;
+  sides: "1" | "2" | "4";
+};
+type Options = { presets: ProductPreset[]; configurationVersion: number | null; varnishEnabled: boolean; warning?: string | null };
+
+const steps = ["Paper", "Printing", "Lamination", "Treatment", "Die cutting", "Pasting", "Final cost"];
+const paperTypes: Array<{ value: PaperType; label: string }> = [
+  { value: "SBS", label: "SBS" },
+  { value: "WHITE_BACK_DUPLEX", label: "White Back Duplex" },
+  { value: "GREY_BACK_DUPLEX", label: "Grey Back Duplex" },
+  { value: "ART_PAPER", label: "Art Paper" },
+  { value: "ART_CARD", label: "Art Card" },
+];
+const laminationOptions = [
+  ["GLOSSY", "Glossy"],
+  ["MATT", "Matt"],
+  ["THERMAL", "Thermal"],
+  ["VELVET", "Velvet"],
+  ["THREE_D_HOLOGRAPHIC", "3D Holographic"],
+  ["GOLD_FOIL_MATT", "Gold Foil Lamination (Matt)"],
+  ["GOLD_FOIL_GLOSSY", "Gold Foil Lamination (Glossy)"],
+] as const;
+const initialPaper: PaperForm = {
+  presetId: "",
+  length: "",
+  breadth: "",
+  gsm: "",
+  sheets: "",
+  boxesPerSheet: "",
+  paperType: "SBS",
+};
+
+export function ProductionCostingForm({
+  role = "EMPLOYEE",
+  initialQuotationId = "",
+  embedded = false,
+  controlledStep,
+  onStepChange,
+}: {
+  role?: "ADMIN" | "EMPLOYEE";
+  initialQuotationId?: string;
+  embedded?: boolean;
+  controlledStep?: number;
+  onStepChange?: (step: number) => void;
+}) {
+  const [internalStep, setInternalStep] = useState(0);
+  const step = controlledStep ?? internalStep;
+  function setStep(next: number) {
+    if (onStepChange) onStepChange(next);
+    else setInternalStep(next);
+  }
+  const [options, setOptions] = useState<Options | null>(null);
+  const [quotations, setQuotations] = useState<QuotationOption[]>([]);
+  const [quotationId, setQuotationId] = useState("");
+  const [paper, setPaper] = useState(initialPaper);
+  const [side, setSide] = useState<"SINGLE_SIDE" | "BOTH_SIDES">("SINGLE_SIDE");
+  const [laminations, setLaminations] = useState<string[]>([]);
+  const [hotFoiling, setHotFoiling] = useState({ required: false, length: "", breadth: "", positiveRequired: false, blockRequired: false });
+  const [hybridUv, setHybridUv] = useState({ required: false, blanketRequired: false, plateRequired: false });
+  const [spotUv, setSpotUv] = useState({ required: false, positiveRequired: false, frameRequired: false });
+  const [varnishRequired, setVarnishRequired] = useState(false);
+  const [corrosion, setCorrosion] = useState({ required: false, type: "" as "" | "WHITE" | "BROWN" });
+  const [complexity, setComplexity] = useState("");
+  const [newDie, setNewDie] = useState({ required: false, type: "" as "" | "NORMAL" | "HARD" });
+  const [embossBlockRequired, setEmbossBlockRequired] = useState(false);
+  const [embossing, setEmbossing] = useState({ required: false, positiveRequired: false, rubberBlockRequired: false, length: "", breadth: "" });
+  const [pasting, setPasting] = useState({ window: "NONE", side: "NONE", bottom: "NONE", sideTape: "NONE" });
+  const [pvcPet, setPvcPet] = useState<PvcEntry[]>([]);
+  const [carriageRequired, setCarriageRequired] = useState(true);
+  const [loading, setLoading] = useState(true);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+  const [savedQuote, setSavedQuote] = useState<QuotationOption | null>(null);
+  const [upliftOptions, setUpliftOptions] = useState<UpliftOption[]>([]);
+  const [selectedUpliftId, setSelectedUpliftId] = useState("");
+  const [canSelectUplift, setCanSelectUplift] = useState(false);
+  const [finalizing, setFinalizing] = useState(false);
+  const [finalizedStatus, setFinalizedStatus] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      fetch("/api/costing/options", { cache: "no-store" }),
+      fetch("/api/quotations", { cache: "no-store" }),
+    ])
+      .then(async ([optionsResponse, quotationResponse]) => {
+        const [optionsBody, quotationBody] = await Promise.all([
+          optionsResponse.json(),
+          quotationResponse.json(),
+        ]);
+        if (!optionsResponse.ok) throw new Error(optionsBody.error ?? "Costing options could not be loaded.");
+        if (!quotationResponse.ok) throw new Error(quotationBody.error ?? "Quotations could not be loaded.");
+        return { optionsBody, quotations: quotationBody.quotations };
+      })
+      .then(({ optionsBody, quotations: records }) => {
+        if (!active) return;
+        setOptions(optionsBody);
+        const availableQuotes = records.filter((quote: QuotationOption) => quote.status === "DRAFT");
+        setQuotations(availableQuotes);
+        const requestedQuote =
+          initialQuotationId ||
+          new URLSearchParams(window.location.search).get("quotationId");
+        const selectedQuote = availableQuotes.find((quote: QuotationOption) => quote._id === requestedQuote) ?? availableQuotes[0];
+        if (selectedQuote) setQuotationId(selectedQuote._id);
+      })
+      .catch((reason: Error) => { if (active) setError(reason.message); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [initialQuotationId]);
+
+  function applyPreset(id: string) {
+    const preset = options?.presets.find((item) => item.id === id);
+    setPaper(
+      preset
+        ? {
+            presetId: id,
+            length: String(preset.paperLength),
+            breadth: String(preset.paperBreadth),
+            gsm: String(preset.gsm),
+            sheets: paper.sheets,
+            boxesPerSheet: String(preset.boxesPerSheet),
+            paperType: preset.paperType,
+          }
+        : { ...paper, presetId: "" },
+    );
+  }
+
+  async function submit() {
+    setError("");
+    setSuccess("");
+    setPending(true);
+    const payload = {
+      quotationId,
+      paper: {
+        ...(paper.presetId ? { presetId: paper.presetId } : {}),
+        length: Number(paper.length),
+        breadth: Number(paper.breadth),
+        gsm: Number(paper.gsm),
+        numberOfSheets: Number(paper.sheets),
+        boxesPerSheet: Number(paper.boxesPerSheet),
+        paperType: paper.paperType,
+      },
+      printing: { side },
+      laminations,
+      treatment: {
+        hotFoiling: {
+          required: hotFoiling.required,
+          ...(hotFoiling.required
+            ? {
+                length: Number(hotFoiling.length),
+                breadth: Number(hotFoiling.breadth),
+              }
+            : {}),
+          positiveRequired: hotFoiling.positiveRequired,
+          blockRequired: hotFoiling.blockRequired,
+        },
+        hybridUv,
+        spotUv,
+        varnishRequired,
+      },
+      corrosion: {
+        required: corrosion.required,
+        ...(corrosion.required ? { type: corrosion.type } : {}),
+      },
+      dieCutting: {
+        complexity,
+        newDieRequired: newDie.required,
+        ...(newDie.required ? { dieType: newDie.type } : {}),
+        embossBlockRequired,
+        embossingRequired: embossing.required,
+        embossPositiveRequired: embossing.positiveRequired,
+        rubberBlockRequired: embossing.rubberBlockRequired,
+        ...(embossing.rubberBlockRequired
+          ? {
+              rubberBlockLength: Number(embossing.length),
+              rubberBlockBreadth: Number(embossing.breadth),
+            }
+          : {}),
+      },
+      pasting,
+      pvcPet: pvcPet.map((material) => ({
+        ...material,
+        length: Number(material.length),
+        breadth: Number(material.breadth),
+        sides: Number(material.sides),
+      })),
+      carriageRequired,
+    };
+
+    try {
+      const response = await fetch("/api/costing/calculate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error ?? "Costing could not be saved.");
+      const currentQuote = quotations.find((quote) => quote._id === quotationId);
+      setSavedQuote(currentQuote ?? {
+        _id: quotationId,
+        quotationNumber: body.quotationNumber,
+        status: "DRAFT",
+      });
+      setFinalizedStatus("");
+      const optionsResponse = await fetch("/api/quotations/uplift-options", { cache: "no-store" });
+      const optionsBody = await optionsResponse.json();
+      if (!optionsResponse.ok) throw new Error(optionsBody.error ?? "Selling-price options could not be loaded.");
+      setUpliftOptions(optionsBody.options);
+      setCanSelectUplift(optionsBody.canSelect);
+      setSelectedUpliftId(optionsBody.options[0]?.id ?? "");
+      setSuccess(`Confidential costing snapshot saved for ${body.quotationNumber}. No internal cost details are shown in this workspace.`);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Costing could not be saved.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function finalizeQuotation() {
+    if (!savedQuote) return;
+    setError("");
+    setSuccess("");
+    setFinalizing(true);
+    try {
+      const response = await fetch(`/api/quotations/${savedQuote._id}/finalize`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          selectedUpliftId ? { upliftSlabId: selectedUpliftId } : {},
+        ),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error ?? "Quotation could not be finalized.");
+      setFinalizedStatus(body.quotation.status);
+      setSuccess(
+        body.quotation.status === "PENDING_APPROVAL"
+          ? "Quotation submitted for administrator approval."
+          : "Quotation finalized and approved.",
+      );
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Quotation could not be finalized.");
+    } finally {
+      setFinalizing(false);
+    }
+  }
+
+  return (
+    <section className="mx-auto max-w-5xl space-y-5">
+      {!embedded && (
+        <header>
+          <p className="text-xs font-medium text-slate-500">Production workspace</p>
+          <h1 className="mt-1 text-[25px] font-semibold tracking-tight text-slate-900">Production costing</h1>
+          <p className="mt-1 text-sm text-slate-500">Enter production specifications. Internal costs are calculated and stored securely on the server.</p>
+        </header>
+      )}
+      <Feedback error={error} success={success} />
+      {options?.warning && <Notice>{options.warning}</Notice>}
+      {!embedded && (
+        <div className="rounded-lg border border-slate-200 bg-white p-4 sm:p-5">
+          <label className="block max-w-xl text-xs font-semibold text-slate-700">
+            Quotation reference
+            <select value={quotationId} onChange={(event) => setQuotationId(event.target.value)} className="mt-2 h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm font-normal outline-none focus:border-[#527b8d]">
+              {quotations.length === 0 && <option value="">No draft quotations</option>}
+              {quotations.map((quote) => <option key={quote._id} value={quote._id}>{quote.quotationNumber}</option>)}
+            </select>
+          </label>
+          {quotations.length === 0 && <p className="mt-2 text-[11px] text-slate-500">Create a quotation draft first, then return here to attach its costing snapshot.</p>}
+        </div>
+      )}
+
+      {!embedded && (
+        <nav className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7" aria-label="Costing steps">
+          {steps.map((label, index) => (
+            <button key={label} type="button" onClick={() => setStep(index)} className={`rounded-md border px-3 py-2.5 text-left ${step === index ? "border-[#214f66] bg-[#edf3f5] text-[#214f66]" : "border-slate-200 bg-white text-slate-500 hover:bg-slate-50"}`}>
+              <span className="block text-[10px] font-semibold uppercase tracking-wide">Step {index + 1}</span>
+              <span className="mt-0.5 block text-xs font-semibold">{label}</span>
+            </button>
+          ))}
+        </nav>
+      )}
+
+      {step === 0 && (
+        <Panel title="Paper configuration" detail="Paper weight and total box quantity are computed from these values on the server.">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <Field label="Product preset">
+              <select value={paper.presetId} onChange={(event) => applyPreset(event.target.value)} className={controlClass}>
+                <option value="">Manual configuration</option>
+                {options?.presets.map((preset) => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
+              </select>
+            </Field>
+            <NumberField label="Paper length (inches)" value={paper.length} onChange={(value) => setPaper({ ...paper, length: value, presetId: "" })} required />
+            <NumberField label="Paper breadth (inches)" value={paper.breadth} onChange={(value) => setPaper({ ...paper, breadth: value, presetId: "" })} required />
+            <NumberField label="GSM" value={paper.gsm} onChange={(value) => setPaper({ ...paper, gsm: value, presetId: "" })} required />
+            <NumberField label="Number of sheets" value={paper.sheets} onChange={(value) => setPaper({ ...paper, sheets: value })} integer required />
+            <NumberField label="Boxes per sheet" value={paper.boxesPerSheet} onChange={(value) => setPaper({ ...paper, boxesPerSheet: value, presetId: "" })} integer required />
+            <Field label="Paper type">
+              <select value={paper.paperType} onChange={(event) => setPaper({ ...paper, paperType: event.target.value as PaperType, presetId: "" })} className={controlClass}>
+                {paperTypes.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+              </select>
+            </Field>
+          </div>
+        </Panel>
+      )}
+
+      {step === 1 && (
+        <Panel title="Printing" detail="Printing machine and chargeable slab are selected automatically.">
+          <Field label="Printing side">
+            <select value={side} onChange={(event) => setSide(event.target.value as typeof side)} className={controlClass}>
+              <option value="SINGLE_SIDE">Single side</option>
+              <option value="BOTH_SIDES">Both sides</option>
+            </select>
+          </Field>
+        </Panel>
+      )}
+
+      {step === 2 && (
+        <Panel title="Lamination" detail="Select all lamination types configured by the administrator.">
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {laminationOptions.map(([value, label]) => (
+              <Check key={value} label={label} checked={laminations.includes(value)} onChange={(checked) => setLaminations(checked ? [...laminations, value] : laminations.filter((item) => item !== value))} />
+            ))}
+          </div>
+        </Panel>
+      )}
+
+      {step === 3 && (
+        <div className="space-y-4">
+          <Panel title="Treatments" detail="Combine treatments only when the administrator has configured that combination.">
+            <div className="space-y-5">
+              <ConditionalSection title="Hot foiling" checked={hotFoiling.required} onChange={(required) => setHotFoiling({ ...hotFoiling, required })}>
+                {hotFoiling.required && <div className="grid gap-4 sm:grid-cols-2">
+                  <NumberField label="Foiling length (inches)" value={hotFoiling.length} onChange={(length) => setHotFoiling({ ...hotFoiling, length })} required />
+                  <NumberField label="Foiling breadth (inches)" value={hotFoiling.breadth} onChange={(breadth) => setHotFoiling({ ...hotFoiling, breadth })} required />
+                  <Check label="Positive required" checked={hotFoiling.positiveRequired} onChange={(positiveRequired) => setHotFoiling({ ...hotFoiling, positiveRequired })} />
+                  <Check label="Block required" checked={hotFoiling.blockRequired} onChange={(blockRequired) => setHotFoiling({ ...hotFoiling, blockRequired })} />
+                </div>}
+              </ConditionalSection>
+              <ConditionalSection title="Hybrid UV" checked={hybridUv.required} onChange={(required) => setHybridUv({ ...hybridUv, required })}>
+                {hybridUv.required && <div className="grid gap-3 sm:grid-cols-2">
+                  <Check label="Blanket required" checked={hybridUv.blanketRequired} onChange={(blanketRequired) => setHybridUv({ ...hybridUv, blanketRequired })} />
+                  <Check label="Plate required" checked={hybridUv.plateRequired} onChange={(plateRequired) => setHybridUv({ ...hybridUv, plateRequired })} />
+                </div>}
+              </ConditionalSection>
+              <ConditionalSection title="Spot UV" checked={spotUv.required} onChange={(required) => setSpotUv({ ...spotUv, required })}>
+                {spotUv.required && <div className="grid gap-3 sm:grid-cols-2">
+                  <Check label="Positive required" checked={spotUv.positiveRequired} onChange={(positiveRequired) => setSpotUv({ ...spotUv, positiveRequired })} />
+                  <Check label="Frame required" checked={spotUv.frameRequired} onChange={(frameRequired) => setSpotUv({ ...spotUv, frameRequired })} />
+                </div>}
+              </ConditionalSection>
+              {options?.varnishEnabled && <Check label="Varnish required" checked={varnishRequired} onChange={setVarnishRequired} />}
+            </div>
+          </Panel>
+          <Panel title="Corrosion" detail="Corrosion is configured separately from the primary treatments.">
+            <Check label="Corrosion required" checked={corrosion.required} onChange={(required) => setCorrosion({ ...corrosion, required, type: required ? corrosion.type : "" })} />
+            {corrosion.required && <Field label="Corrosion type">
+              <select value={corrosion.type} onChange={(event) => setCorrosion({ ...corrosion, type: event.target.value as typeof corrosion.type })} className={controlClass}>
+                <option value="">Select type</option>
+                <option value="WHITE">White corrosion</option>
+                <option value="BROWN">Brown corrosion</option>
+              </select>
+            </Field>}
+          </Panel>
+        </div>
+      )}
+
+      {step === 4 && (
+        <Panel title="Die cutting and embossing" detail="Cutting impressions use the actual entered sheet quantity; no printing buffer is applied.">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Die complexity">
+              <select value={complexity} onChange={(event) => setComplexity(event.target.value)} className={controlClass}>
+                <option value="">Select complexity</option>
+                <option value="LESS_TECHNICAL">Less Technical</option>
+                <option value="TECHNICAL">Technical</option>
+                <option value="MORE_TECHNICAL">More Technical</option>
+              </select>
+            </Field>
+            <div />
+            <ConditionalSection title="New die required" checked={newDie.required} onChange={(required) => setNewDie({ required, type: required ? newDie.type : "" })}>
+              {newDie.required && <Field label="Die type">
+                <select value={newDie.type} onChange={(event) => setNewDie({ ...newDie, type: event.target.value as typeof newDie.type })} className={controlClass}>
+                  <option value="">Select die type</option>
+                  <option value="NORMAL">Normal die</option>
+                  <option value="HARD">Hard die</option>
+                </select>
+              </Field>}
+            </ConditionalSection>
+            <Check label="Emboss block required" checked={embossBlockRequired} onChange={setEmbossBlockRequired} />
+            <ConditionalSection title="Embossing production required" checked={embossing.required} onChange={(required) => setEmbossing({ ...embossing, required })}>
+              {embossing.required && <div className="grid gap-3 sm:grid-cols-2">
+                <Check label="Positive required" checked={embossing.positiveRequired} onChange={(positiveRequired) => setEmbossing({ ...embossing, positiveRequired })} />
+                <Check label="Rubber block required" checked={embossing.rubberBlockRequired} onChange={(rubberBlockRequired) => setEmbossing({ ...embossing, rubberBlockRequired })} />
+                {embossing.rubberBlockRequired && <>
+                  <NumberField label="Rubber block length (inches)" value={embossing.length} onChange={(length) => setEmbossing({ ...embossing, length })} required />
+                  <NumberField label="Rubber block breadth (inches)" value={embossing.breadth} onChange={(breadth) => setEmbossing({ ...embossing, breadth })} required />
+                </>}
+              </div>}
+            </ConditionalSection>
+          </div>
+        </Panel>
+      )}
+
+      {step === 5 && (
+        <Panel title="Pasting" detail="Rates are applied to total boxes from the paper configuration, in production order.">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <EnumSelect label="1. Window pasting" value={pasting.window} options={[["NONE", "Not required"], ["THREE_TO_FIVE_INCH", "3–5 inch window"], ["SIX_TO_TEN_INCH", "6–10 inch window"]]} onChange={(window) => setPasting({ ...pasting, window })} />
+            <EnumSelect label="2. Side pasting" value={pasting.side} options={[["NONE", "Not required"], ["AUTOMATIC", "Automatic"], ["MANUAL", "Manual"]]} onChange={(side) => setPasting({ ...pasting, side })} />
+            <EnumSelect label="3. Bottom pasting" value={pasting.bottom} options={[["NONE", "Not required"], ["FOUR_TO_SEVEN_INCH", "4–7 inch box"], ["EIGHT_TO_TWELVE_INCH", "8–12 inch box"]]} onChange={(bottom) => setPasting({ ...pasting, bottom })} />
+            <EnumSelect label="Optional side-tape pasting" value={pasting.sideTape} options={[["NONE", "Not required"], ["THREE_TO_FIVE_INCH", "3–5 inch joint"], ["SIX_TO_TEN_INCH", "6–10 inch joint"]]} onChange={(sideTape) => setPasting({ ...pasting, sideTape })} />
+          </div>
+        </Panel>
+      )}
+
+      {step === 6 && (
+        <div className="space-y-4">
+          <Panel title="PVC / PET materials" detail="Add each material configuration separately. Number of sides must be explicit.">
+            <div className="space-y-3">
+              {pvcPet.map((item, index) => (
+                <div key={index} className="grid gap-3 rounded-md border border-slate-100 bg-slate-50 p-3 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr_auto] lg:items-end">
+                  <EnumSelect label="Material" value={item.material} options={[["PVC_150_MICRON", "PVC 150 Micron"], ["PVC_250_MICRON", "PVC 250 Micron"], ["PET_250_MICRON", "PET 250 Micron"], ["PET_300_MICRON", "PET 300 Micron"]]} onChange={(material) => updatePvc(index, { material: material as PvcEntry["material"] })} />
+                  <NumberField label="Length (inches)" value={item.length} onChange={(length) => updatePvc(index, { length })} required />
+                  <NumberField label="Breadth (inches)" value={item.breadth} onChange={(breadth) => updatePvc(index, { breadth })} required />
+                  <EnumSelect label="Number of sides" value={item.sides} options={[["1", "1 side"], ["2", "2 sides"], ["4", "4 sides"]]} onChange={(sides) => updatePvc(index, { sides: sides as PvcEntry["sides"] })} />
+                  <button type="button" aria-label={`Remove material ${index + 1}`} onClick={() => setPvcPet((items) => items.filter((_, itemIndex) => itemIndex !== index))} className="grid size-9 place-items-center rounded-md text-slate-500 hover:bg-red-50 hover:text-red-600"><Trash2 size={15} /></button>
+                </div>
+              ))}
+              <button type="button" onClick={() => setPvcPet((items) => [...items, { material: "PVC_150_MICRON", length: "", breadth: "", sides: "1" }])} className="inline-flex h-9 items-center gap-1.5 rounded-md border border-slate-300 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"><Plus size={14} /> Add PVC/PET material</button>
+            </div>
+          </Panel>
+          <Panel title="Carriage inward" detail="Uses paper configuration; no dimensions or sheets are re-entered.">
+            <Check label="Include carriage inward" checked={carriageRequired} onChange={setCarriageRequired} />
+          </Panel>
+          <Panel title="Review" detail="The full costing is calculated on the server and visible only to administrators.">
+            <dl className="grid gap-3 text-xs sm:grid-cols-2">
+              <ReviewLine label="Quotation" value={quotations.find((quote) => quote._id === quotationId)?.quotationNumber ?? "Not selected"} />
+              <ReviewLine label="Paper" value={`${paper.length || "—"} × ${paper.breadth || "—"} in · ${paper.gsm || "—"} GSM`} />
+              <ReviewLine label="Production" value={`${paper.sheets || "—"} sheets · ${paper.boxesPerSheet || "—"} boxes per sheet`} />
+              <ReviewLine label="Printing side" value={side === "SINGLE_SIDE" ? "Single side" : "Both sides"} />
+              <ReviewLine label="Pricing version" value={options?.configurationVersion ? `v${options.configurationVersion}` : "Not published"} />
+            </dl>
+            <p className="mt-4 rounded-md bg-slate-50 p-3 text-[11px] leading-5 text-slate-600">
+              Saving creates an immutable internal cost snapshot. This employee form will not show rates, module costs, or total job cost.
+            </p>
+          </Panel>
+        </div>
+      )}
+
+      <div className="flex items-center justify-between gap-3">
+        <button type="button" disabled={step === 0} onClick={() => setStep(step - 1)} className="inline-flex h-10 items-center gap-2 rounded-md border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"><ArrowLeft size={14} /> Back</button>
+        {step < steps.length - 1 ? (
+          <button type="button" onClick={() => setStep(step + 1)} className="inline-flex h-10 items-center gap-2 rounded-md bg-[#214f66] px-4 text-xs font-semibold text-white hover:bg-[#193f52]">Continue <ArrowRight size={14} /></button>
+        ) : (
+          <button type="button" disabled={pending || loading || !quotationId || !paper.length || !paper.breadth || !paper.gsm || !paper.sheets || !complexity} onClick={() => void submit()} className="inline-flex h-10 items-center gap-2 rounded-md bg-[#214f66] px-4 text-xs font-semibold text-white hover:bg-[#193f52] disabled:cursor-not-allowed disabled:opacity-50">{pending ? "Calculating securely…" : "Save costing snapshot"}</button>
+        )}
+      </div>
+      {!loading && !quotationId && <div className="flex items-start gap-2 rounded-md border border-slate-200 bg-white p-3 text-[11px] text-slate-500"><AlertCircle size={14} className="mt-0.5 shrink-0" /> A draft quotation reference is required before costing can be saved.</div>}
+      {savedQuote && !finalizedStatus && (
+        <section className="rounded-lg border border-slate-200 bg-white p-5">
+          <h2 className="text-sm font-semibold text-slate-900">Selling price and submission</h2>
+          <p className="mt-1 text-xs leading-5 text-slate-500">
+            {canSelectUplift
+              ? "Select an administrator-permitted pricing option. If your selection is unavailable, the configured default is applied."
+              : "The administrator-configured default pricing option will be applied."}
+          </p>
+          {canSelectUplift && (
+            <label className="mt-4 block max-w-xl text-xs font-medium text-slate-600">
+              Selling-price option
+              <select value={selectedUpliftId} onChange={(event) => setSelectedUpliftId(event.target.value)} className={controlClass}>
+                {upliftOptions.map((option) => (
+                  <option key={option.id} value={option.id}>
+                    {option.name}{option.percentage === undefined ? "" : ` · ${option.percentage}% uplift`}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <button type="button" disabled={finalizing || !savedQuote} onClick={() => void finalizeQuotation()} className="mt-4 inline-flex h-10 items-center gap-2 rounded-md bg-[#214f66] px-4 text-xs font-semibold text-white hover:bg-[#193f52] disabled:opacity-50">
+            {finalizing ? "Applying price…" : "Apply price and submit"}
+          </button>
+        </section>
+      )}
+      {savedQuote && finalizedStatus && (
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 p-5">
+          <div>
+            <p className="text-sm font-semibold text-emerald-900">{savedQuote.quotationNumber} · {finalizedStatus.replaceAll("_", " ")}</p>
+            <p className="mt-1 text-xs text-emerald-800">Internal costing remains available only to administrators.</p>
+          </div>
+          <div className="flex gap-2">
+            <Link href={`/${role === "ADMIN" ? "admin" : "employee"}/quotation/${savedQuote._id}`} className="inline-flex h-9 items-center rounded-md border border-emerald-300 bg-white px-3 text-xs font-semibold text-emerald-900">Review quotation</Link>
+            {["APPROVED", "SENT_TO_CLIENT", "ACCEPTED"].includes(finalizedStatus) && (
+              <a href={`/api/quotations/${savedQuote._id}/pdf`} className="inline-flex h-9 items-center rounded-md bg-[#214f66] px-3 text-xs font-semibold text-white">Download PDF</a>
+            )}
+          </div>
+        </section>
+      )}
+    </section>
+  );
+
+  function updatePvc(index: number, patch: Partial<PvcEntry>) {
+    setPvcPet((items) => items.map((item, itemIndex) => itemIndex === index ? { ...item, ...patch } : item));
+  }
+}
+
+const controlClass = "mt-1.5 h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-xs font-normal outline-none focus:border-[#527b8d] focus:ring-2 focus:ring-[#527b8d]/15";
+
+function Panel({ title, detail, children }: { title: string; detail: string; children: ReactNode }) {
+  return <section className="rounded-lg border border-slate-200 bg-white p-5">
+    <h2 className="text-sm font-semibold text-slate-900">{title}</h2>
+    <p className="mt-1 mb-4 text-xs text-slate-500">{detail}</p>
+    {children}
+  </section>;
+}
+
+function Field({ label, children }: { label: string; children: ReactNode }) {
+  return <label className="block text-[11px] font-medium text-slate-600">{label}{children}</label>;
+}
+
+function NumberField({ label, value, onChange, required = false, integer = false }: { label: string; value: string; onChange: (value: string) => void; required?: boolean; integer?: boolean }) {
+  return <Field label={label}>
+    <input type="number" min="0.01" step={integer ? "1" : "any"} value={value} onChange={(event) => onChange(event.target.value)} required={required} className={controlClass} />
+  </Field>;
+}
+
+function Check({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
+  return <label className="flex min-h-9 items-center gap-2.5 text-xs text-slate-700">
+    <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} className="size-4 rounded border-slate-300 accent-[#214f66]" />
+    {label}
+  </label>;
+}
+
+function ConditionalSection({ title, checked, onChange, children }: { title: string; checked: boolean; onChange: (checked: boolean) => void; children: ReactNode }) {
+  return <fieldset className="rounded-md border border-slate-200 p-3">
+    <legend className="px-1 text-xs font-semibold text-slate-800">{title}</legend>
+    <Check label="Required" checked={checked} onChange={onChange} />
+    {checked && <div className="mt-3 border-t border-slate-100 pt-3">{children}</div>}
+  </fieldset>;
+}
+
+function EnumSelect({ label, value, options, onChange }: { label: string; value: string; options: ReadonlyArray<readonly [string, string]>; onChange: (value: string) => void }) {
+  return <Field label={label}>
+    <select value={value} onChange={(event) => onChange(event.target.value)} className={controlClass}>
+      {options.map(([option, title]) => <option key={option} value={option}>{title}</option>)}
+    </select>
+  </Field>;
+}
+
+function ReviewLine({ label, value }: { label: string; value: string }) {
+  return <div className="flex justify-between gap-3 border-b border-slate-100 pb-2">
+    <dt className="text-slate-500">{label}</dt>
+    <dd className="text-right font-medium text-slate-800">{value}</dd>
+  </div>;
+}
+
+function Notice({ children }: { children: ReactNode }) {
+  return <p className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-900">{children}</p>;
+}

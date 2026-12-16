@@ -1,0 +1,169 @@
+"use client";
+
+import { Save } from "lucide-react";
+import { useEffect, useState, type FormEvent } from "react";
+import { Feedback } from "@/components/employee-manager";
+
+type Settings = {
+  companyName: string;
+  email: string;
+  phone: string;
+  address: string;
+  quotationPrefix: string;
+  quotationValidityDays: number;
+  paymentTerms: string;
+  deliveryTerms: string;
+  quotationConditions: string;
+  authorizedSignatory: string;
+  taxEnabled: boolean;
+  taxLabel: string;
+  taxRatePercent: number;
+};
+
+const initialSettings: Settings = {
+  companyName: "SIGNATIVE",
+  email: "",
+  phone: "",
+  address: "",
+  quotationPrefix: "SGN",
+  quotationValidityDays: 30,
+  paymentTerms: "",
+  deliveryTerms: "",
+  quotationConditions: "",
+  authorizedSignatory: "",
+  taxEnabled: false,
+  taxLabel: "GST",
+  taxRatePercent: 0,
+};
+
+export function SettingsForm() {
+  const [settings, setSettings] = useState(initialSettings);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [pending, setPending] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/settings", { cache: "no-store" })
+      .then(async (response) => {
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.error ?? "Company settings could not be loaded.");
+        return body.settings as Settings;
+      })
+      .then((value) => { if (active) setSettings(value); })
+      .catch((reason: Error) => { if (active) setError(reason.message); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, []);
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    setSuccess("");
+    setPending(true);
+    try {
+      const response = await fetch("/api/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(settings),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error ?? "Settings could not be saved.");
+      setSettings(body.settings);
+      setSuccess("Company settings saved.");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Settings could not be saved.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  function update(field: keyof Settings, value: string | number | boolean) {
+    setSettings((current) => ({ ...current, [field]: value }));
+  }
+
+  return (
+    <section className="space-y-5">
+      <header>
+        <p className="text-xs font-medium text-slate-500">Workspace configuration</p>
+        <h1 className="mt-1 text-[25px] font-semibold tracking-tight text-slate-900">Company settings</h1>
+        <p className="mt-1 text-sm text-slate-500">Manage company identity and quotation numbering preferences.</p>
+      </header>
+      <Feedback error={error} success={success} />
+      <form onSubmit={save} className="max-w-3xl space-y-5 rounded-lg border border-slate-200 bg-white p-5 sm:p-6">
+        <div>
+          <label className="text-xs font-semibold text-slate-700" htmlFor="companyName">Company name</label>
+          <input id="companyName" value={settings.companyName} onChange={(event) => update("companyName", event.target.value)} required maxLength={150} className="mt-2 h-10 w-full rounded-md border border-slate-300 px-3 text-sm outline-none focus:border-[#527b8d]" />
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label className="text-xs font-semibold text-slate-700" htmlFor="email">Business email</label>
+            <input id="email" type="email" value={settings.email} onChange={(event) => update("email", event.target.value)} maxLength={254} className="mt-2 h-10 w-full rounded-md border border-slate-300 px-3 text-sm outline-none focus:border-[#527b8d]" />
+          </div>
+          <div>
+            <label className="text-xs font-semibold text-slate-700" htmlFor="phone">Business phone</label>
+            <input id="phone" value={settings.phone} onChange={(event) => update("phone", event.target.value)} maxLength={40} className="mt-2 h-10 w-full rounded-md border border-slate-300 px-3 text-sm outline-none focus:border-[#527b8d]" />
+          </div>
+        </div>
+        <div>
+          <label className="text-xs font-semibold text-slate-700" htmlFor="address">Business address</label>
+          <textarea id="address" value={settings.address} onChange={(event) => update("address", event.target.value)} maxLength={500} rows={3} className="mt-2 w-full rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-[#527b8d]" />
+        </div>
+        <div>
+          <label className="text-xs font-semibold text-slate-700" htmlFor="quotationPrefix">Quotation number prefix</label>
+          <input id="quotationPrefix" value={settings.quotationPrefix} onChange={(event) => update("quotationPrefix", event.target.value.toUpperCase())} required minLength={1} maxLength={10} pattern="[A-Z0-9-]+" className="mt-2 h-10 w-full max-w-[220px] rounded-md border border-slate-300 px-3 text-sm uppercase outline-none focus:border-[#527b8d]" />
+          <p className="mt-1 text-[11px] text-slate-500">Retained for legacy records. New quotations use the server-generated SIGN financial-year sequence.</p>
+        </div>
+        <div className="border-t border-slate-100 pt-5">
+          <h2 className="text-sm font-semibold text-slate-900">Client quotation terms</h2>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <label className="text-xs font-semibold text-slate-700">
+              Validity (days)
+              <input type="number" min={1} max={365} value={settings.quotationValidityDays} onChange={(event) => update("quotationValidityDays", Number(event.target.value))} className="mt-2 h-10 w-full rounded-md border border-slate-300 px-3 text-sm font-normal" />
+            </label>
+            <label className="text-xs font-semibold text-slate-700">
+              Authorized signatory
+              <input value={settings.authorizedSignatory} onChange={(event) => update("authorizedSignatory", event.target.value)} maxLength={100} className="mt-2 h-10 w-full rounded-md border border-slate-300 px-3 text-sm font-normal" />
+            </label>
+          </div>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <label className="text-xs font-semibold text-slate-700">
+              Payment terms
+              <textarea value={settings.paymentTerms} onChange={(event) => update("paymentTerms", event.target.value)} maxLength={1000} rows={3} className="mt-2 w-full rounded-md border border-slate-300 px-3 py-2 text-sm font-normal" />
+            </label>
+            <label className="text-xs font-semibold text-slate-700">
+              Delivery terms
+              <textarea value={settings.deliveryTerms} onChange={(event) => update("deliveryTerms", event.target.value)} maxLength={1000} rows={3} className="mt-2 w-full rounded-md border border-slate-300 px-3 py-2 text-sm font-normal" />
+            </label>
+          </div>
+          <label className="mt-4 block text-xs font-semibold text-slate-700">
+            Quotation notes and conditions
+            <textarea value={settings.quotationConditions} onChange={(event) => update("quotationConditions", event.target.value)} maxLength={3000} rows={3} className="mt-2 w-full rounded-md border border-slate-300 px-3 py-2 text-sm font-normal" />
+          </label>
+        </div>
+        <div className="border-t border-slate-100 pt-5">
+          <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+            <input type="checkbox" checked={settings.taxEnabled} onChange={(event) => update("taxEnabled", event.target.checked)} />
+            Include tax in generated client quotations
+          </label>
+          {settings.taxEnabled && (
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              <label className="text-xs font-semibold text-slate-700">
+                Tax label
+                <input value={settings.taxLabel} onChange={(event) => update("taxLabel", event.target.value)} maxLength={40} className="mt-2 h-10 w-full rounded-md border border-slate-300 px-3 text-sm font-normal" />
+              </label>
+              <label className="text-xs font-semibold text-slate-700">
+                Tax percentage
+                <input type="number" min={0} max={100} step="0.01" value={settings.taxRatePercent} onChange={(event) => update("taxRatePercent", Number(event.target.value))} className="mt-2 h-10 w-full rounded-md border border-slate-300 px-3 text-sm font-normal" />
+              </label>
+            </div>
+          )}
+        </div>
+        <button type="submit" disabled={loading || pending} className="inline-flex h-10 items-center gap-2 rounded-md bg-[#214f66] px-4 text-xs font-semibold text-white hover:bg-[#193f52] disabled:opacity-50">
+          <Save size={14} /> {pending ? "Saving…" : "Save settings"}
+        </button>
+      </form>
+    </section>
+  );
+}

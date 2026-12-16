@@ -1,0 +1,327 @@
+"use client";
+
+import { ArrowLeft, ArrowRight, UserPlus } from "lucide-react";
+import Link from "next/link";
+import { useEffect, useState, type FormEvent } from "react";
+import { Feedback } from "@/components/employee-manager";
+import { ProductionCostingForm } from "@/components/production-costing-form";
+
+type ClientOption = {
+  _id: string;
+  name: string;
+  companyName?: string;
+  email?: string;
+  phone?: string;
+  address?: string;
+};
+type ProductOption = { _id: string; name: string; description?: string };
+type DraftForm = {
+  clientId: string;
+  newClient: boolean;
+  clientName: string;
+  companyName: string;
+  email: string;
+  phone: string;
+  address: string;
+  productId: string;
+  productName: string;
+  productDescription: string;
+  productDimensions: string;
+  notes: string;
+};
+
+const initialForm: DraftForm = {
+  clientId: "",
+  newClient: false,
+  clientName: "",
+  companyName: "",
+  email: "",
+  phone: "",
+  address: "",
+  productId: "",
+  productName: "",
+  productDescription: "",
+  productDimensions: "",
+  notes: "",
+};
+const draftStorageKey = "signative:quotation-draft:v1";
+const steps = ["Client", "Product", "Paper", "Printing", "Lamination", "Treatment", "Die cutting", "Pasting", "Final cost"];
+const inputClass =
+  "mt-1.5 h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm outline-none focus:border-[#527b8d]";
+
+export function QuotationForm({
+  role = "EMPLOYEE",
+}: {
+  role?: "ADMIN" | "EMPLOYEE";
+}) {
+  const [form, setForm] = useState(initialForm);
+  const [step, setStep] = useState(0);
+  const [quotationId, setQuotationId] = useState("");
+  const [clients, setClients] = useState<ClientOption[]>([]);
+  const [products, setProducts] = useState<ProductOption[]>([]);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [pending, setPending] = useState(false);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(draftStorageKey);
+      if (saved) {
+        Promise.resolve(JSON.parse(saved) as DraftForm).then((value) => {
+          setForm({ ...initialForm, ...value });
+        });
+      }
+    } catch (reason) {
+      console.error("Saved quotation form could not be restored:", reason);
+    }
+    let active = true;
+    Promise.all([
+      fetch("/api/clients", { cache: "no-store" }),
+      fetch("/api/products", { cache: "no-store" }),
+    ])
+      .then(async ([clientResponse, productResponse]) => {
+        const [clientBody, productBody] = await Promise.all([
+          clientResponse.json(),
+          productResponse.json(),
+        ]);
+        if (!clientResponse.ok) throw new Error(clientBody.error ?? "Clients could not be loaded.");
+        if (!productResponse.ok) throw new Error(productBody.error ?? "Products could not be loaded.");
+        return { clients: clientBody.clients, products: productBody.products };
+      })
+      .then(async (result) => {
+        if (!active) return;
+        setClients(result.clients);
+        setProducts(result.products);
+
+        const requestedQuotationId = new URLSearchParams(window.location.search).get("quotationId");
+        if (!requestedQuotationId) return;
+
+        const quotationResponse = await fetch(`/api/quotations/${requestedQuotationId}`, { cache: "no-store" });
+        const quotationBody = await quotationResponse.json();
+        if (!quotationResponse.ok) throw new Error(quotationBody.error ?? "Quotation could not be loaded.");
+
+        const quotation = quotationBody.quotation as {
+          _id: string;
+          client?: { name?: string; companyName?: string; email?: string; phone?: string; address?: string };
+          product?: { name?: string; description?: string; dimensions?: string };
+          notes?: string;
+        };
+        setQuotationId(quotation._id);
+        setForm((current) => ({
+          ...current,
+          clientName: quotation.client?.name ?? "",
+          companyName: quotation.client?.companyName ?? "",
+          email: quotation.client?.email ?? "",
+          phone: quotation.client?.phone ?? "",
+          address: quotation.client?.address ?? "",
+          productName: quotation.product?.name ?? "",
+          productDescription: quotation.product?.description ?? "",
+          productDimensions: quotation.product?.dimensions ?? "",
+          notes: quotation.notes ?? "",
+        }));
+        setStep(2);
+      })
+      .catch((reason: Error) => {
+        if (active) setError(reason.message);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    localStorage.setItem(draftStorageKey, JSON.stringify(form));
+  }, [form]);
+
+  function update(field: keyof DraftForm, value: string | boolean) {
+    setForm((current) => ({ ...current, [field]: value }));
+  }
+
+  async function createClient() {
+    const response = await fetch("/api/clients", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: form.clientName,
+        companyName: form.companyName,
+        email: form.email,
+        phone: form.phone,
+        address: form.address,
+        assignedEmployees: [],
+        active: true,
+      }),
+    });
+    const body = await response.json();
+    if (!response.ok) throw new Error(body.error ?? "Client could not be created.");
+    setClients((current) => [...current, body.client]);
+    return body.client._id as string;
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    await createDraft();
+  }
+
+  async function createDraft() {
+    setError("");
+    setSuccess("");
+    setPending(true);
+    try {
+      const clientId = form.newClient ? await createClient() : form.clientId;
+      const response = await fetch("/api/quotations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          clientId,
+          ...(form.productId
+            ? { productId: form.productId }
+            : { productName: form.productName }),
+          productDescription: form.productDescription,
+          productDimensions: form.productDimensions,
+          notes: form.notes,
+        }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error ?? "Quotation draft could not be created.");
+      localStorage.removeItem(draftStorageKey);
+      setQuotationId(body.quotation._id);
+      setSuccess(`Draft ${body.quotation.quotationNumber} created. Complete the production specifications below.`);
+      setStep(2);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Quotation draft could not be created.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <section className="mx-auto max-w-4xl space-y-5">
+      <header>
+        <Link href={`/${role === "ADMIN" ? "admin" : "employee"}`} className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-800">
+          <ArrowLeft size={14} /> Dashboard
+        </Link>
+        <h1 className="mt-3 text-[25px] font-semibold tracking-tight text-slate-900">Create new quotation</h1>
+        <p className="mt-1 text-sm text-slate-500">Build a draft, add production specifications, then review and submit it for approval.</p>
+      </header>
+      <Feedback error={error} success={success} />
+
+      <nav className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-9" aria-label="Quotation creation progress">
+        {steps.map((label, index) => (
+          <button
+            key={label}
+            type="button"
+            disabled={index >= 2 && !quotationId}
+            onClick={() => setStep(index)}
+            className={`rounded-md border px-3 py-3 text-left ${step === index ? "border-[#214f66] bg-[#edf3f5] text-[#214f66]" : "border-slate-200 bg-white text-slate-500"} disabled:cursor-not-allowed disabled:opacity-50`}
+          >
+            <span className="block text-[10px] font-semibold uppercase tracking-wide">Step {index + 1}</span>
+            <span className="mt-0.5 block text-xs font-semibold">{label}</span>
+          </button>
+        ))}
+      </nav>
+
+      <form onSubmit={submit} className="rounded-lg border border-slate-200 bg-white p-5 sm:p-6">
+        {step === 0 && (
+          <section className="space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900">Choose a client</h2>
+                <p className="mt-1 text-xs text-slate-500">Select an assigned client or create a new client record.</p>
+              </div>
+              <button type="button" onClick={() => update("newClient", !form.newClient)} className="inline-flex h-9 items-center gap-1.5 rounded-md border border-slate-300 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                <UserPlus size={14} /> {form.newClient ? "Choose existing" : "Create client"}
+              </button>
+            </div>
+            {!form.newClient ? (
+              <label className="block max-w-xl text-xs font-medium text-slate-600">
+                Client
+                <select required value={form.clientId} onChange={(event) => update("clientId", event.target.value)} disabled={loading || clients.length === 0} className={inputClass}>
+                  <option value="">Select a client</option>
+                  {clients.map((client) => <option key={client._id} value={client._id}>{client.name}{client.companyName ? ` · ${client.companyName}` : ""}</option>)}
+                </select>
+                {!loading && clients.length === 0 && <span className="mt-2 block text-[11px] text-slate-500">No assigned clients yet. Create a client to continue.</span>}
+              </label>
+            ) : (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="text-xs font-medium text-slate-600">Client name<input required value={form.clientName} onChange={(event) => update("clientName", event.target.value)} maxLength={150} className={inputClass} /></label>
+                <label className="text-xs font-medium text-slate-600">Company<input value={form.companyName} onChange={(event) => update("companyName", event.target.value)} maxLength={150} className={inputClass} /></label>
+                <label className="text-xs font-medium text-slate-600">Email<input type="email" value={form.email} onChange={(event) => update("email", event.target.value)} maxLength={254} className={inputClass} /></label>
+                <label className="text-xs font-medium text-slate-600">Phone<input value={form.phone} onChange={(event) => update("phone", event.target.value)} maxLength={40} className={inputClass} /></label>
+                <label className="text-xs font-medium text-slate-600 sm:col-span-2">Address<textarea value={form.address} onChange={(event) => update("address", event.target.value)} maxLength={500} rows={3} className="mt-1.5 w-full rounded-md border border-slate-300 px-3 py-2 text-sm" /></label>
+              </div>
+            )}
+          </section>
+        )}
+
+        {step === 1 && (
+          <section className="space-y-4">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900">Select product</h2>
+              <p className="mt-1 text-xs text-slate-500">Choose a catalog item or describe a custom product.</p>
+            </div>
+            <label className="block max-w-xl text-xs font-medium text-slate-600">
+              Catalog product
+              <select value={form.productId} onChange={(event) => {
+                const product = products.find((item) => item._id === event.target.value);
+                setForm((current) => ({
+                  ...current,
+                  productId: event.target.value,
+                  productName: product?.name ?? "",
+                  productDescription: product?.description ?? current.productDescription,
+                }));
+              }} className={inputClass}>
+                <option value="">Custom product</option>
+                {products.map((product) => <option key={product._id} value={product._id}>{product.name}</option>)}
+              </select>
+            </label>
+            {!form.productId && (
+              <label className="block max-w-xl text-xs font-medium text-slate-600">Product name<input required value={form.productName} onChange={(event) => update("productName", event.target.value)} maxLength={150} className={inputClass} /></label>
+            )}
+            <label className="block max-w-2xl text-xs font-medium text-slate-600">Product description<textarea value={form.productDescription} onChange={(event) => update("productDescription", event.target.value)} maxLength={1000} rows={3} className="mt-1.5 w-full rounded-md border border-slate-300 px-3 py-2 text-sm" /></label>
+            <label className="block max-w-xl text-xs font-medium text-slate-600">Dimensions (optional)<input value={form.productDimensions} onChange={(event) => update("productDimensions", event.target.value)} maxLength={200} placeholder="Length × breadth × height" className={inputClass} /></label>
+          </section>
+        )}
+
+        {step >= 2 && quotationId && (
+          <ProductionCostingForm
+            role={role}
+            initialQuotationId={quotationId}
+            embedded
+            controlledStep={step - 2}
+            onStepChange={(costingStep) => setStep(costingStep + 2)}
+          />
+        )}
+
+        {step < 2 && (
+          <div className="mt-7 flex flex-wrap justify-between gap-2 border-t border-slate-100 pt-4">
+            <button type="button" disabled={step === 0} onClick={() => setStep((current) => Math.max(0, current - 1))} className="inline-flex h-10 items-center gap-1.5 rounded-md border border-slate-300 px-4 text-xs font-semibold text-slate-700 disabled:opacity-40">
+              <ArrowLeft size={14} /> Back
+            </button>
+            <button type="button" disabled={loading || pending} onClick={() => {
+              if (step === 0 && !form.newClient && !form.clientId) {
+                setError("Select an existing client or create a new one.");
+                return;
+              }
+              if (step === 1 && !form.productId && !form.productName.trim()) {
+                setError("Select a catalog product or enter a product name.");
+                return;
+              }
+              setError("");
+              if (step === 1) {
+                void createDraft();
+              } else {
+                setStep((current) => current + 1);
+              }
+            }} className="inline-flex h-10 items-center gap-1.5 rounded-md bg-[#214f66] px-4 text-xs font-semibold text-white hover:bg-[#193f50] disabled:opacity-50">
+              {step === 1 && pending ? "Creating draft…" : <>Continue <ArrowRight size={14} /></>}
+            </button>
+          </div>
+        )}
+      </form>
+    </section>
+  );
+}

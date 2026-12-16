@@ -1,0 +1,181 @@
+"use client";
+
+import {
+  Activity,
+  Archive,
+  BarChart3,
+  Box,
+  Building2,
+  ChartNoAxesCombined,
+  FilePlus2,
+  FileText,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Package,
+  Settings,
+  Shield,
+  Users,
+  X,
+} from "lucide-react";
+import { signOut } from "next-auth/react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useState } from "react";
+import type { UserRole } from "@/types/domain";
+
+const adminNavigation = [
+  { label: "Dashboard", href: "/admin", icon: LayoutDashboard },
+  { label: "Quotations", href: "/admin/quotations", icon: FileText },
+  { label: "Clients", href: "/admin/clients", icon: Building2 },
+  { label: "Products", href: "/admin/products", icon: Package },
+  { label: "Employees", href: "/admin/employees", icon: Users },
+  { label: "Pricing Management", href: "/admin/pricing", icon: Shield },
+  { label: "Costing Snapshots", href: "/admin/costing", icon: ChartNoAxesCombined },
+  { label: "Reports", href: "/admin/reports", icon: BarChart3 },
+  { label: "Audit Logs", href: "/admin/audit", icon: Activity },
+  { label: "Settings", href: "/admin/settings", icon: Settings },
+];
+
+const employeeNavigation = [
+  { label: "Dashboard", href: "/employee", icon: LayoutDashboard },
+  { label: "Create New Quotation", href: "/employee/new-quotation", icon: FilePlus2 },
+  { label: "My Quotations", href: "/employee/quotations", icon: FileText },
+  { label: "Draft Quotations", href: "/employee/drafts", icon: Archive },
+  { label: "Client Records", href: "/employee/clients", icon: Building2 },
+  { label: "My Profile", href: "/employee/profile", icon: Users },
+];
+
+export function DashboardShell({
+  children,
+  name,
+  username,
+  role,
+}: {
+  children: React.ReactNode;
+  name: string;
+  username: string;
+  role: UserRole;
+}) {
+  const pathname = usePathname();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const navigation = role === "ADMIN" ? adminNavigation : employeeNavigation;
+  const currentPage =
+    navigation.find(
+      (item) => item.href === pathname || (item.href !== `/${role.toLowerCase()}` && pathname.startsWith(`${item.href}/`)),
+    )?.label ?? (role === "ADMIN" ? "Dashboard" : "Dashboard");
+
+  const sidebar = (
+    <div className="flex h-full flex-col">
+      <Link
+        href={role === "ADMIN" ? "/admin" : "/employee"}
+        className="flex h-[76px] items-center gap-3 border-b border-slate-200 px-6"
+      >
+        <span className="grid size-9 place-items-center rounded-lg bg-[#214f66] text-white">
+          <Box size={19} strokeWidth={1.8} />
+        </span>
+        <span>
+          <span className="block text-[15px] font-bold tracking-[0.12em] text-slate-900">
+            SIGNATIVE
+          </span>
+          <span className="block text-[10px] uppercase tracking-[0.15em] text-slate-500">
+            {role === "ADMIN" ? "Administration" : "Quotation workspace"}
+          </span>
+        </span>
+      </Link>
+      <nav className="flex-1 space-y-1 px-3 py-5" aria-label="Main navigation">
+        <p className="mb-3 px-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+          Workspace
+        </p>
+        {navigation.map(({ href, label, icon: Icon }) => {
+          const active =
+            pathname === href ||
+            (href !== `/${role.toLowerCase()}` && pathname.startsWith(`${href}/`));
+          return (
+            <Link
+              key={href}
+              href={href}
+              onClick={() => setMenuOpen(false)}
+              className={`flex h-10 items-center gap-3 rounded-md px-3 text-[13px] transition-colors ${
+                active
+                  ? "bg-[#eaf0f3] font-semibold text-[#214f66]"
+                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+              }`}
+            >
+              <Icon size={17} strokeWidth={1.8} />
+              {label}
+            </Link>
+          );
+        })}
+      </nav>
+      <div className="border-t border-slate-200 p-4">
+        <div className="flex items-center gap-3 rounded-md bg-slate-50 p-3">
+          <div className="grid size-9 shrink-0 place-items-center rounded-full bg-[#dce7ec] text-xs font-bold text-[#214f66]">
+            {name.slice(0, 1).toUpperCase()}
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-xs font-semibold text-slate-800">{name}</p>
+            <p className="truncate text-[11px] text-slate-500">@{username}</p>
+          </div>
+          <button
+            type="button"
+            title="Sign out"
+            aria-label="Sign out"
+            onClick={() => signOut({ callbackUrl: "/login" })}
+            className="rounded p-1.5 text-slate-500 hover:bg-white hover:text-slate-900"
+          >
+            <LogOut size={16} />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[252px] border-r border-slate-200 bg-white lg:block">
+        {sidebar}
+      </aside>
+      {menuOpen && (
+        <div className="fixed inset-0 z-40 lg:hidden">
+          <button
+            type="button"
+            aria-label="Close navigation"
+            onClick={() => setMenuOpen(false)}
+            className="absolute inset-0 bg-slate-950/30"
+          />
+          <aside className="absolute inset-y-0 left-0 w-[280px] bg-white shadow-xl">
+            {sidebar}
+          </aside>
+        </div>
+      )}
+      <div className="lg:pl-[252px]">
+        <header className="sticky top-0 z-20 flex h-[68px] items-center justify-between border-b border-slate-200 bg-white/95 px-4 backdrop-blur sm:px-7">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              aria-label={menuOpen ? "Close menu" : "Open menu"}
+              onClick={() => setMenuOpen(!menuOpen)}
+              className="rounded-md p-2 text-slate-600 hover:bg-slate-100 lg:hidden"
+            >
+              {menuOpen ? <X size={19} /> : <Menu size={19} />}
+            </button>
+            <div>
+              <p className="text-sm font-semibold text-slate-900">{currentPage}</p>
+              <p className="hidden text-[11px] text-slate-500 sm:block">
+                {role === "ADMIN" ? "Administration workspace" : "Employee workspace"}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 text-xs text-slate-500">
+            <span className="size-2 rounded-full bg-emerald-500" />
+            Secure workspace
+          </div>
+        </header>
+        <main className="mx-auto w-full max-w-[1440px] px-4 py-6 sm:px-7 sm:py-8">
+          {children}
+        </main>
+      </div>
+    </div>
+  );
+}

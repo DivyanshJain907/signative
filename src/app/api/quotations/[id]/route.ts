@@ -1,0 +1,256 @@
+import { isValidObjectId, Types } from "mongoose";
+import { NextResponse } from "next/server";
+import { handleApiError } from "@/lib/api-response";
+import { requireUser } from "@/lib/authorization";
+import { writeAuditLog } from "@/lib/audit";
+import { connectToDatabase } from "@/lib/db";
+import { pricingConfigurationSchema } from "@/lib/costing/schemas";
+import { quotationDraftUpdateSchema } from "@/lib/quotations/schemas";
+import { canAccessQuotation } from "@/lib/quotations/access";
+import { Client } from "@/models/Client";
+import { CostingSnapshotModel } from "@/models/costing/CostingSnapshot";
+import { Product } from "@/models/Product";
+import { Quotation } from "@/models/Quotation";
+import { User } from "@/models/User";
+import { PricingConfigurationModel } from "@/models/pricing/PricingConfiguration";
+
+type RouteContext = { params: Promise<{ id: string }> };
+
+export async function GET(_request: Request, { params }: RouteContext) {
+  try {
+    const actor = await requireUser();
+    const { id } = await params;
+    if (!isValidObjectId(id)) {
+      return NextResponse.json({ error: "Quotation not found." }, { status: 404 });
+    }
+    await connectToDatabase();
+    const [quotation, activePricing] = await Promise.all([
+      Quotation.findById(id).lean(),
+      actor.role === "EMPLOYEE"
+        ? PricingConfigurationModel.findOne({ isActive: true })
+            .select("configuration")
+            .lean()
+        : Promise.resolve(null),
+    ]);
+    if (!quotation || !canAccessQuotation(quotation, actor.id, actor.role)) {
+      return NextResponse.json({ error: "Quotation not found." }, { status: 404 });
+    }
+    const creator = await User.findById(quotation.createdBy)
+      .select("name")
+      .lean();
+    const configResult = activePricing
+      ? pricingConfigurationSchema.safeParse(activePricing.configuration)
+      : null;
+    const canSeePrice =
+      actor.role === "ADMIN" ||
+      (configResult?.success === true &&
+        configResult.data.sellingPrice.employeeCanViewSellingPrice);
+    const detail: Record<string, unknown> = {
+      _id: quotation._id.toString(),
+      quotationNumber: quotation.quotationNumber,
+      client: quotation.clientSnapshot,
+      product: quotation.productSnapshot,
+      productionSpecifications: quotation.productionSpecifications,
+      status: quotation.status,
+      statusHistory: quotation.statusHistory,
+      approvalRequired: quotation.approvalRequired,
+      rejectionReason: quotation.rejectionReason,
+      reviewedAt: quotation.reviewedAt,
+      validUntil: quotation.validUntil,
+      notes: quotation.notes,
+      createdBy: creator ? { id: creator._id.toString(), name: creator.name } : null,
+      updatedBy: quotation.updatedBy?.toString(),
+      createdAt: quotation.createdAt,
+      updatedAt: quotation.updatedAt,
+      revision: quotation.revision,
+      rootQuotation: quotation.rootQuotation?.toString(),
+      previousRevision: quotation.previousRevision?.toString(),
+    };
+    if (canSeePrice) {
+      detail.finalSellingPrice = quotation.finalSellingPrice;
+      detail.grandTotal = quotation.grandTotal;
+    }
+    if (actor.role === "ADMIN") {
+      detail.sellingPriceSnapshot = quotation.sellingPriceSnapshot;
+    }
+    if (actor.role === "ADMIN" && quotation.costingSnapshot) {
+      detail.costingSnapshot = await CostingSnapshotModel.findById(
+        quotation.costingSnapshot,
+      ).lean();
+    }
+    return NextResponse.json({ quotation: detail });
+  } catch (error) {
+    return handleApiError(error);
+  }
+}
+
+export async function PATCH(request: Request, { params }: RouteContext) {
+  try {
+    const actor = await requireUser();
+    const { id } = await params;
+    if (!isValidObjectId(id)) {
+      return NextResponse.json({ error: "Quotation not found." }, { status: 404 });
+    }
+    const parsed = quotationDraftUpdateSchema.safeParse(await request.json());
+    if (!parsed.success) throw parsed.error;
+    await connectToDatabase();
+    const quotation = await Quotation.findById(id);
+    if (!quotation || !canAccessQuotation(quotation, actor.id, actor.role)) {
+      return NextResponse.json({ error: "Quotation not found." }, { status: 404 });
+    }
+    if (
+      actor.role !== "ADMIN" &&
+      quotation.createdBy.toString() !== actor.id
+    ) {
+      return NextResponse.json(
+        { error: "Only the quotation creator or an administrator can edit this draft." },
+        { status: 403 },
+      );
+    }
+    if (quotation.status !== "DRAFT") {
+      return NextResponse.json(
+        { error: "Approved or submitted quotations must be revised, not overwritten." },
+        { status: 409 },
+      );
+    }
+
+    const updates = parsed.data;
+    if (updates.clientId) {
+      const clientFilter =
+        actor.role === "ADMIN"
+          ? { _id: updates.clientId, active: true }
+          : {
+              _id: updates.clientId,
+              active: true,
+              $or: [{ createdBy: actor.id }, { assignedEmployees: actor.id }],
+            };
+      const client = await Client.findOne(clientFilter)
+        .select("name companyName email phone address")
+        .lean();
+      if (!client) {
+        return NextResponse.json(
+          { error: "Client not found or you do not have access to it." },
+          { status: 404 },
+        );
+      }
+      quotation.client = client._id;
+      quotation.clientSnapshot = {
+        name: client.name,
+        companyName: client.companyName,
+        email: client.email,
+        phone: client.phone,
+        address: client.address,
+      };
+    }
+    if (updates.productId !== undefined) {
+      if (updates.productId === null) {
+        quotation.product = undefined;
+        quotation.productSnapshot = {
+          name: updates.productName ?? quotation.productSnapshot?.name ?? "Product",
+          description:
+            updates.productDescription ??
+            quotation.productSnapshot?.description ??
+            "",
+          dimensions:
+            updates.productDimensions ??
+            quotation.productSnapshot?.dimensions ??
+            "",
+        };
+      } else {
+        if (!isValidObjectId(updates.productId)) {
+          return NextResponse.json({ error: "Select a valid product." }, { status: 400 });
+        }
+        const product = await Product.findOne({
+          _id: updates.productId,
+          active: true,
+        })
+          .select("name description")
+          .lean();
+        if (!product) {
+          return NextResponse.json({ error: "Product not found or inactive." }, { status: 404 });
+        }
+        quotation.product = product._id;
+        quotation.productSnapshot = {
+          productId: product._id,
+          name: product.name,
+          description: updates.productDescription ?? product.description ?? "",
+          dimensions: updates.productDimensions ?? "",
+        };
+      }
+    } else if (updates.productName || updates.productDescription || updates.productDimensions) {
+      quotation.productSnapshot = {
+        productId: quotation.productSnapshot?.productId,
+        name: updates.productName ?? quotation.productSnapshot?.name ?? "Product",
+        description:
+          updates.productDescription ??
+          quotation.productSnapshot?.description ??
+          "",
+        dimensions:
+          updates.productDimensions ??
+          quotation.productSnapshot?.dimensions ??
+          "",
+      };
+    }
+    if (updates.notes !== undefined) quotation.notes = updates.notes;
+    if (updates.permittedViewers !== undefined) {
+      if (actor.role !== "ADMIN") {
+        return NextResponse.json(
+          { error: "Only administrators can grant quotation access." },
+          { status: 403 },
+        );
+      }
+      const activeEmployees = await User.countDocuments({
+        _id: { $in: updates.permittedViewers },
+        role: "EMPLOYEE",
+        active: true,
+      });
+      if (activeEmployees !== new Set(updates.permittedViewers).size) {
+        return NextResponse.json(
+          { error: "Access grants can include only active employee accounts." },
+          { status: 400 },
+        );
+      }
+      quotation.permittedViewers = updates.permittedViewers.map(
+        (userId) => new Types.ObjectId(userId),
+      );
+    }
+    quotation.updatedBy = new Types.ObjectId(actor.id);
+    const needsRecalculation =
+      updates.clientId !== undefined ||
+      updates.productId !== undefined ||
+      updates.productName !== undefined ||
+      updates.productDescription !== undefined ||
+      updates.productDimensions !== undefined;
+    if (needsRecalculation) {
+      quotation.costingSnapshot = undefined;
+      quotation.productionSpecifications = undefined;
+      quotation.sellingPriceSnapshot = undefined;
+      quotation.finalSellingPrice = undefined;
+      quotation.grandTotal = 0;
+      quotation.set("items", []);
+    }
+    quotation.statusHistory.push({
+      status: "DRAFT",
+      action: "Draft updated",
+      actor: new Types.ObjectId(actor.id),
+      at: new Date(),
+    });
+    await quotation.save();
+    await writeAuditLog({
+      actorId: actor.id,
+      action: "quotation.draft_updated",
+      entityType: "Quotation",
+      entityId: quotation._id.toString(),
+    });
+    return NextResponse.json({
+      quotation: {
+        _id: quotation._id.toString(),
+        quotationNumber: quotation.quotationNumber,
+        status: quotation.status,
+        updatedAt: quotation.updatedAt,
+      },
+    });
+  } catch (error) {
+    return handleApiError(error);
+  }
+}
