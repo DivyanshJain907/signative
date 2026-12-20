@@ -286,14 +286,16 @@ export function QuotationForm({
           </section>
         )}
 
-        {step >= 2 && quotationId && (
-          <ProductionCostingForm
-            role={role}
-            initialQuotationId={quotationId}
-            embedded
-            controlledStep={step - 2}
-            onStepChange={(costingStep) => setStep(costingStep + 2)}
-          />
+        {quotationId && (
+          <div hidden={step < 2}>
+            <ProductionCostingForm
+              role={role}
+              initialQuotationId={quotationId}
+              embedded
+              controlledStep={Math.max(0, step - 2)}
+              onStepChange={(costingStep) => setStep(costingStep + 2)}
+            />
+          </div>
         )}
 
         {step < 2 && (
@@ -311,8 +313,10 @@ export function QuotationForm({
                 return;
               }
               setError("");
-              if (step === 1) {
+              if (step === 1 && !quotationId) {
                 void createDraft();
+              } else if (step === 1) {
+                setStep(2);
               } else {
                 setStep((current) => current + 1);
               }

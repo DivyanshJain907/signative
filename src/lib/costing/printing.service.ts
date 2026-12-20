@@ -20,18 +20,18 @@ export function calculatePrinting(
   const machine = pricing.printing.machines
     .filter((candidate) => {
       const direct =
-        paper.length <= candidate.paperLength &&
-        paper.breadth <= candidate.paperBreadth;
+        paper.length <= candidate.machineLength &&
+        paper.breadth <= candidate.machineBreadth;
       const rotated =
         candidate.allowRotation &&
-        paper.length <= candidate.paperBreadth &&
-        paper.breadth <= candidate.paperLength;
+        paper.length <= candidate.machineBreadth &&
+        paper.breadth <= candidate.machineLength;
       return direct || rotated;
     })
     .sort(
       (left, right) =>
-        left.paperLength * left.paperBreadth -
-        right.paperLength * right.paperBreadth,
+        left.machineLength * left.machineBreadth -
+        right.machineLength * right.machineBreadth,
     )[0];
 
   if (!machine) {
@@ -57,8 +57,9 @@ export function calculatePrinting(
     );
   }
 
+  const singleSideCost = requireRate(slab.rate, `${machine.id} printing`);
   return {
-    cost: requireRate(slab.rate, `${machine.id} printing`),
+    cost: input.side === "BOTH_SIDES" ? singleSideCost.mul(2) : singleSideCost,
     machineId: machine.id,
     chargeableSheets,
     side: input.side,

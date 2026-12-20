@@ -205,7 +205,7 @@ export function PricingConfigurationManager() {
           <section className="rounded-md border border-slate-200 p-4">
             <h3 className="text-xs font-semibold text-slate-900">Costing rates and options</h3>
             <p className="mt-1 text-[11px] leading-5 text-slate-500">
-              Edit values in the fields below. Add or remove presets, printing machines, rate slabs, and other listed options as needed.
+              Machine selection uses physical machine dimensions; rotation is applied only when enabled. Paper and printing dimensions are informational. Printing machine slab rates are for single-side printing; both-side printing is charged at twice that rate.
             </p>
             <div className="mt-4">
               <ConfigurationFields

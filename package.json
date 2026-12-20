@@ -10,7 +10,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "tsx --test src/lib/quotations/numbering.test.ts src/lib/quotations/selling-price.service.test.ts src/lib/quotations/pdf.service.test.ts src/lib/costing/paper.service.test.ts",
+    "test": "tsx --test src/lib/quotations/numbering.test.ts src/lib/quotations/selling-price.service.test.ts src/lib/quotations/pdf.service.test.ts src/lib/costing/paper.service.test.ts src/lib/costing/printing.service.test.ts",
     "seed:admin": "tsx scripts/create-admin.ts"
   },
   "dependencies": {

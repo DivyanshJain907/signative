@@ -342,7 +342,7 @@ export function ProductionCostingForm({
       )}
 
       {step === 1 && (
-        <Panel title="Printing" detail="Printing machine and chargeable slab are selected automatically.">
+        <Panel title="Printing" detail="The machine and chargeable slab are selected automatically. Both-side printing costs twice the single-side rate.">
           <Field label="Printing side">
             <select value={side} onChange={(event) => setSide(event.target.value as typeof side)} className={controlClass}>
               <option value="SINGLE_SIDE">Single side</option>
