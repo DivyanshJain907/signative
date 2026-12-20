@@ -10,7 +10,7 @@ export const DEFAULT_PRICING_CONFIGURATION: PricingConfiguration = {
     "Hybrid UV minimum charge behavior (workbook ₹1,800 versus owner-demonstrated ₹2,500) is unresolved; calculator blocks this option until an admin confirms a policy.",
     "Spot UV minimum charge behavior is unresolved; calculator blocks this option until an admin confirms a policy.",
     "Treatment combinations are not assumed. Admin must explicitly allow each combination.",
-    "Owner-supplied paper and carriage formula produces weight in grams with a /1550 conversion while rates are described per kg. The written formula is implemented literally pending owner clarification.",
+    "Paper weight is converted from the inch-based gram calculation to kilograms before applying the configured per-kg paper rate.",
   ],
   rounding: {
     decimalPlaces: 2,

@@ -24,11 +24,12 @@ export function calculatePaper(
     pricing.paper.ratesPerKg[input.paperType],
     `${input.paperType} paper`,
   );
-  const weight = decimal(input.length)
+  const weightInGrams = decimal(input.length)
     .mul(input.breadth)
     .mul(input.gsm)
     .mul(input.numberOfSheets)
     .div(1550);
+  const weight = weightInGrams.div(1000);
   const cost = weight.mul(rate);
   const boxes = decimal(input.numberOfSheets).mul(input.boxesPerSheet);
 
