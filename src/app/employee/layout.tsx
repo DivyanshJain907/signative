@@ -10,7 +10,7 @@ export default async function EmployeeLayout({
     user = await requireUser("EMPLOYEE");
   } catch (error) {
     if (error instanceof AuthorizationError && error.status === 401) {
-      redirect("/login");
+      redirect("/login?reason=session-invalid");
     }
     if (error instanceof AuthorizationError && error.status === 403) {
       redirect("/admin");

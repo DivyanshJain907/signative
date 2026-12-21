@@ -9,14 +9,14 @@ export const metadata: Metadata = { title: "Sign in" };
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ callbackUrl?: string }>;
+  searchParams: Promise<{ callbackUrl?: string; reason?: string }>;
 }) {
+  const params = await searchParams;
   const session = await getServerSession(authOptions);
-  if (session?.user?.id) {
+  if (session?.user?.id && params.reason !== "session-invalid") {
     redirect(session.user.role === "ADMIN" ? "/admin" : "/employee");
   }
 
-  const params = await searchParams;
   const callbackUrl =
     params.callbackUrl?.startsWith("/") && !params.callbackUrl.startsWith("//")
       ? params.callbackUrl

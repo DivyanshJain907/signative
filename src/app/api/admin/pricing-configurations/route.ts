@@ -8,6 +8,38 @@ import { writeAuditLog } from "@/lib/audit";
 import { pricingConfigurationSchema } from "@/lib/costing/schemas";
 import { PricingConfigurationModel } from "@/models/pricing/PricingConfiguration";
 
+function cleanConfigurationForAdmin(configuration: unknown) {
+  if (
+    typeof configuration !== "object" ||
+    configuration === null ||
+    Array.isArray(configuration)
+  ) {
+    return configuration;
+  }
+
+  const cleaned = { ...(configuration as Record<string, unknown>) };
+  const rawDieCutting = cleaned.dieCutting;
+  if (
+    typeof rawDieCutting === "object" &&
+    rawDieCutting !== null &&
+    !Array.isArray(rawDieCutting)
+  ) {
+    const dieCutting = { ...(rawDieCutting as Record<string, unknown>) };
+    delete dieCutting.embossPositiveCharge;
+    delete dieCutting.rubberBlockRatePerSquareInch;
+    delete dieCutting.embossingRatePerThousandImpressions;
+    delete dieCutting.impressionRateStep;
+    delete dieCutting.maximumConfiguredImpressions;
+    if (typeof dieCutting.bufferSheets !== "number") {
+      dieCutting.bufferSheets = 200;
+    }
+    cleaned.dieCutting = dieCutting;
+  }
+
+  cleaned.carriage = {};
+  return cleaned;
+}
+
 export async function GET() {
   try {
     await requireUser("ADMIN");
@@ -28,7 +60,7 @@ export async function GET() {
             version: active.version,
             name: active.name,
             effectiveFrom: active.effectiveFrom,
-            configuration: pricingConfigurationSchema.parse(active.configuration),
+            configuration: cleanConfigurationForAdmin(active.configuration),
           }
         : null,
       draft: active ? undefined : DEFAULT_PRICING_CONFIGURATION,
