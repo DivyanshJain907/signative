@@ -7,6 +7,7 @@ export function calculatePasting(
   totalBoxes: number | string | Decimal,
   input: CostingInput["pasting"],
   pricing: PricingConfiguration,
+  windowSideMultiplier = 1,
 ) {
   const costs: Record<string, string> = {};
   let total = decimal(0);
@@ -14,6 +15,7 @@ export function calculatePasting(
     {
       name: "window",
       selection: input.window,
+      multiplier: windowSideMultiplier,
       rate:
         input.window === "NONE"
           ? null
@@ -22,6 +24,7 @@ export function calculatePasting(
     {
       name: "side",
       selection: input.side,
+      multiplier: 1,
       rate:
         input.side === "NONE"
           ? null
@@ -30,6 +33,7 @@ export function calculatePasting(
     {
       name: "bottom",
       selection: input.bottom,
+      multiplier: 1,
       rate:
         input.bottom === "NONE"
           ? null
@@ -38,6 +42,7 @@ export function calculatePasting(
     {
       name: "sideTape",
       selection: input.sideTape,
+      multiplier: 1,
       rate:
         input.sideTape === "NONE"
           ? null
@@ -45,7 +50,7 @@ export function calculatePasting(
     },
   ];
 
-  for (const { name: operation, selection, rate } of operations) {
+  for (const { name: operation, selection, rate, multiplier } of operations) {
     if (selection === "NONE") continue;
     if (rate === undefined) {
       throw new CostingRuleError(
@@ -55,7 +60,8 @@ export function calculatePasting(
     }
     const amount = requireRate(rate, `${operation} pasting`)
       .mul(totalBoxes)
-      .div(1000);
+      .div(1000)
+      .mul(multiplier);
     costs[operation] = amount.toString();
     total = total.plus(amount);
   }

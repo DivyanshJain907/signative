@@ -37,7 +37,7 @@ type PvcEntry = {
   material: "PVC_150_MICRON" | "PVC_250_MICRON" | "PET_250_MICRON" | "PET_300_MICRON";
   length: string;
   breadth: string;
-  sides: "1" | "2" | "4";
+  sides: string;
 };
 type Options = { presets: ProductPreset[]; configurationVersion: number | null; varnishEnabled: boolean; warning?: string | null };
 
@@ -178,6 +178,9 @@ export function ProductionCostingForm({
     }
     if (!isPositiveNumber(material.breadth)) {
       missingFields.push(`PVC/PET ${index + 1} breadth`);
+    }
+    if (!isPositiveInteger(material.sides)) {
+      missingFields.push(`PVC/PET ${index + 1} side count`);
     }
   });
 
@@ -460,7 +463,7 @@ export function ProductionCostingForm({
       )}
 
       {step === 5 && (
-        <Panel title="Pasting" detail="Rates are applied to total boxes from the paper configuration, in production order.">
+        <Panel title="Pasting" detail="Rates are applied to total boxes. Window pasting is multiplied by the total PVC/PET side count when materials are selected.">
           <div className="grid gap-4 sm:grid-cols-2">
             <EnumSelect label="1. Window pasting" value={pasting.window} options={[["NONE", "Not required"], ["THREE_TO_FIVE_INCH", "3–5 inch window"], ["SIX_TO_TEN_INCH", "6–10 inch window"]]} onChange={(window) => setPasting({ ...pasting, window })} />
             <EnumSelect label="2. Side pasting" value={pasting.side} options={[["NONE", "Not required"], ["AUTOMATIC", "Automatic"], ["MANUAL", "Manual"]]} onChange={(side) => setPasting({ ...pasting, side })} />
@@ -472,14 +475,14 @@ export function ProductionCostingForm({
 
       {step === 6 && (
         <div className="space-y-4">
-          <Panel title="PVC / PET materials" detail="Add each material configuration separately. Number of sides must be explicit.">
+          <Panel title="PVC / PET materials" detail="Enter each material's length, breadth, and side count. Per-box cost is length × breadth × selected rate × sides, then multiplied by total boxes.">
             <div className="space-y-3">
               {pvcPet.map((item, index) => (
                 <div key={index} className="grid gap-3 rounded-md border border-slate-100 bg-slate-50 p-3 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr_auto] lg:items-end">
                   <EnumSelect label="Material" value={item.material} options={[["PVC_150_MICRON", "PVC 150 Micron"], ["PVC_250_MICRON", "PVC 250 Micron"], ["PET_250_MICRON", "PET 250 Micron"], ["PET_300_MICRON", "PET 300 Micron"]]} onChange={(material) => updatePvc(index, { material: material as PvcEntry["material"] })} />
                   <NumberField label="Length (inches)" value={item.length} onChange={(length) => updatePvc(index, { length })} required />
                   <NumberField label="Breadth (inches)" value={item.breadth} onChange={(breadth) => updatePvc(index, { breadth })} required />
-                  <EnumSelect label="Number of sides" value={item.sides} options={[["1", "1 side"], ["2", "2 sides"], ["4", "4 sides"]]} onChange={(sides) => updatePvc(index, { sides: sides as PvcEntry["sides"] })} />
+                  <NumberField label="Number of sides" value={item.sides} onChange={(sides) => updatePvc(index, { sides })} required integer />
                   <button type="button" aria-label={`Remove material ${index + 1}`} onClick={() => setPvcPet((items) => items.filter((_, itemIndex) => itemIndex !== index))} className="grid size-9 place-items-center rounded-md text-slate-500 hover:bg-red-50 hover:text-red-600"><Trash2 size={15} /></button>
                 </div>
               ))}

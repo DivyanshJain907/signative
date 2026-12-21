@@ -29,7 +29,16 @@ export function calculateJobCost(
   );
   const corrosion = calculateCorrosion(input.paper, input.corrosion, pricing);
   const die = calculateDieCutting(input.paper, input.dieCutting, pricing);
-  const pasting = calculatePasting(paper.totalBoxes, input.pasting, pricing);
+  const pvcSideCount = input.pvcPet.reduce(
+    (total, material) => total + material.sides,
+    0,
+  );
+  const pasting = calculatePasting(
+    paper.totalBoxes,
+    input.pasting,
+    pricing,
+    pvcSideCount || 1,
+  );
   const pvcPet = calculatePvcPet(paper.totalBoxes, input.pvcPet, pricing);
   const carriage = calculateCarriage(
     input.paper,

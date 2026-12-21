@@ -244,7 +244,7 @@ export const costingInputSchema = z
       ]),
       length: positive,
       breadth: positive,
-      sides: z.union([z.literal(1), z.literal(2), z.literal(4)]),
+      sides: z.number().int().positive(),
     })).max(20).default([]),
     carriageRequired: z.boolean().default(true),
   })
