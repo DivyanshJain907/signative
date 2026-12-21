@@ -34,7 +34,6 @@ export function calculateJobCost(
   const carriage = calculateCarriage(
     input.paper,
     input.carriageRequired,
-    pricing,
   );
 
   let labour = decimal(0);

@@ -171,9 +171,7 @@ export const DEFAULT_PRICING_CONFIGURATION: PricingConfiguration = {
       PET_300_MICRON: 0.06,
     },
   },
-  carriage: {
-    rate: 2.5,
-  },
+  carriage: {},
   labourAndJsc: {
     enabled: false,
     labourFixedCharge: null,
