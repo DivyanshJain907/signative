@@ -186,7 +186,10 @@ export function QuotationForm({
         }),
       });
       const body = await response.json();
-      if (!response.ok) throw new Error(body.error ?? "Quotation draft could not be created.");
+      if (!response.ok) {
+        const details = Array.isArray(body.details) ? body.details.join(" ") : "";
+        throw new Error([body.error, details].filter(Boolean).join(" ") || "Quotation draft could not be created.");
+      }
       localStorage.removeItem(draftStorageKey);
       setQuotationId(body.quotation._id);
       setSuccess(`Draft ${body.quotation.quotationNumber} created. Complete the production specifications below.`);

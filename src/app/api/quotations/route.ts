@@ -207,7 +207,12 @@ export async function POST(request: Request) {
       : null;
     if (activePricing && pricing && !pricing.success) {
       return NextResponse.json(
-        { error: "The active pricing configuration must be reviewed by an administrator." },
+        {
+          error: "The active pricing configuration must be reviewed by an administrator.",
+          details: pricing.error.issues.map((issue) =>
+            `${issue.path.join(".") || "configuration"}: ${issue.message}`,
+          ),
+        },
         { status: 409 },
       );
     }
