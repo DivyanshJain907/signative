@@ -4,6 +4,8 @@ import { DEFAULT_PRICING_CONFIGURATION } from "@/lib/costing/default-configurati
 import { CostingRuleError } from "@/lib/costing/errors";
 import {
   calculateSellingPrice,
+  employeeUpliftOptions,
+  hasAppliedUpliftSlab,
   selectUpliftSlab,
 } from "@/lib/quotations/selling-price.service";
 import type { PricingConfiguration } from "@/types/costing";
@@ -68,6 +70,12 @@ test("employees can choose only permitted active slabs and otherwise use default
   assert.equal(selectUpliftSlab("disabled", "ADMIN", pricing).id, "standard");
 });
 
+test("employee uplift options expose selectable slab names without percentages", () => {
+  assert.deepEqual(employeeUpliftOptions(pricingWithSlabs()), [
+    { id: "special", name: "Special" },
+  ]);
+});
+
 test("fails closed when the active default slab is unavailable", () => {
   const pricing = pricingWithSlabs();
   pricing.sellingPrice.defaultSlabId = "disabled";
@@ -75,4 +83,11 @@ test("fails closed when the active default slab is unavailable", () => {
     () => selectUpliftSlab(undefined, "EMPLOYEE", pricing),
     CostingRuleError,
   );
+});
+
+test("recognizes only final prices tied to an applied uplift slab", () => {
+  assert.equal(hasAppliedUpliftSlab({ upliftSlabId: "standard" }), true);
+  assert.equal(hasAppliedUpliftSlab({ upliftSlabId: "" }), false);
+  assert.equal(hasAppliedUpliftSlab({ upliftPercentage: 30 }), false);
+  assert.equal(hasAppliedUpliftSlab(null), false);
 });

@@ -4,6 +4,7 @@ import { handleApiError } from "@/lib/api-response";
 import { requireUser } from "@/lib/authorization";
 import { writeAuditLog } from "@/lib/audit";
 import { connectToDatabase } from "@/lib/db";
+import { hasAppliedUpliftSlab } from "@/lib/quotations/selling-price.service";
 import { nextQuotationNumber } from "@/lib/quotations/numbering";
 import { quotationDraftSchema } from "@/lib/quotations/schemas";
 import { pricingConfigurationSchema } from "@/lib/costing/schemas";
@@ -98,10 +99,10 @@ export async function GET(request: Request) {
     }
 
     const filter = listQuery.getFilter();
-    const [records, total, activeConfig] = await Promise.all([
+    const [records, total] = await Promise.all([
       listQuery
         .select(
-          "quotationNumber client clientSnapshot productSnapshot status createdBy updatedBy createdAt updatedAt notes finalSellingPrice grandTotal items approvalRequired validUntil revision",
+          "quotationNumber client clientSnapshot productSnapshot status createdBy updatedBy createdAt updatedAt notes finalSellingPrice grandTotal items sellingPriceSnapshot approvalRequired validUntil revision",
         )
         .populate("client", "name companyName")
         .populate("createdBy", "name")
@@ -110,20 +111,7 @@ export async function GET(request: Request) {
         .limit(pageSize)
         .lean(),
       Quotation.countDocuments(filter),
-      actor.role === "EMPLOYEE"
-        ? PricingConfigurationModel.findOne({ isActive: true })
-            .select("configuration")
-            .lean()
-        : Promise.resolve(null),
     ]);
-
-    const configResult = activeConfig
-      ? pricingConfigurationSchema.safeParse(activeConfig.configuration)
-      : null;
-    const employeeCanViewSellingPrice =
-      actor.role === "EMPLOYEE" &&
-      configResult?.success === true &&
-      configResult.data.sellingPrice.employeeCanViewSellingPrice;
 
     const quotations = records.map((record) => {
       const response: Record<string, unknown> = {
@@ -139,10 +127,15 @@ export async function GET(request: Request) {
         validUntil: record.validUntil,
         notes: record.notes,
       };
-      if (actor.role === "ADMIN" || employeeCanViewSellingPrice) {
+      if (actor.role === "ADMIN") {
         response.finalSellingPrice = record.finalSellingPrice;
         response.grandTotal = record.grandTotal;
         response.items = record.items;
+      } else if (
+        record.finalSellingPrice !== undefined &&
+        hasAppliedUpliftSlab(record.sellingPriceSnapshot)
+      ) {
+        response.finalSellingPrice = record.finalSellingPrice;
       }
       return response;
     });

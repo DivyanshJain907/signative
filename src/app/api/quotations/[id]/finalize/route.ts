@@ -145,10 +145,7 @@ export async function POST(request: Request, { params }: RouteContext) {
         quotationNumber: quotation.quotationNumber,
         status: quotation.status,
         validUntil: quotation.validUntil,
-        ...(actor.role === "ADMIN" ||
-        pricing.sellingPrice.employeeCanViewSellingPrice
-          ? { finalSellingPrice: calculation.sellingPrice }
-          : {}),
+        finalSellingPrice: calculation.sellingPrice,
       },
     });
   } catch (error) {

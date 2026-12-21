@@ -187,7 +187,6 @@ export const DEFAULT_PRICING_CONFIGURATION: PricingConfiguration = {
   sellingPrice: {
     upliftSlabs: [],
     defaultSlabId: null,
-    employeeCanViewSellingPrice: false,
     approvalRequired: true,
   },
 };

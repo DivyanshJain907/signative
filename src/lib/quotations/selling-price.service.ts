@@ -3,6 +3,16 @@ import { CostingRuleError } from "@/lib/costing/errors";
 import type { PricingConfiguration } from "@/types/costing";
 import type { UserRole } from "@/types/domain";
 
+export function hasAppliedUpliftSlab(
+  value: unknown,
+): value is { upliftSlabId: string } {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const upliftSlabId = (value as Record<string, unknown>).upliftSlabId;
+  return typeof upliftSlabId === "string" && upliftSlabId.length > 0;
+}
+
 export function selectUpliftSlab(
   requestedSlabId: string | undefined,
   role: UserRole,

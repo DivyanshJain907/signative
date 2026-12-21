@@ -36,14 +36,12 @@ type UpliftSlab = {
 type SellingPriceSettings = {
   upliftSlabs: UpliftSlab[];
   defaultSlabId: string | null;
-  employeeCanViewSellingPrice: boolean;
   approvalRequired: boolean;
 };
 
 const initialSellingPrice: SellingPriceSettings = {
   upliftSlabs: [],
   defaultSlabId: null,
-  employeeCanViewSellingPrice: false,
   approvalRequired: true,
 };
 
@@ -218,7 +216,7 @@ export function PricingConfigurationManager() {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h3 className="text-xs font-semibold text-slate-900">Selling-price uplift slabs</h3>
-                <p className="mt-1 text-[11px] leading-5 text-slate-500">The percentage is a cost uplift: production cost × (1 + uplift / 100). Only active slabs marked employee-selectable are offered to employees.</p>
+                <p className="mt-1 text-[11px] leading-5 text-slate-500">The percentage is a cost uplift: production cost × (1 + uplift / 100). Only active slabs marked employee-selectable are offered to employees. Employees see only the final price calculated from the applied slab, never internal costs or other slab prices.</p>
               </div>
               <button type="button" onClick={() => updateSellingPrice({
                 upliftSlabs: [
@@ -257,7 +255,6 @@ export function PricingConfigurationManager() {
             </div>
             <div className="mt-4 space-y-2 border-t border-slate-200 pt-4">
               <label className="flex items-center gap-2 text-xs text-slate-700"><input type="checkbox" checked={sellingPrice.approvalRequired} onChange={(event) => updateSellingPrice({ approvalRequired: event.target.checked })} /> Require administrator approval before sending client PDF</label>
-              <label className="flex items-center gap-2 text-xs text-slate-700"><input type="checkbox" checked={sellingPrice.employeeCanViewSellingPrice} onChange={(event) => updateSellingPrice({ employeeCanViewSellingPrice: event.target.checked })} /> Allow employees to view final selling prices</label>
             </div>
           </section>
           <label className="block max-w-2xl text-xs font-semibold text-slate-700" htmlFor="change-summary">

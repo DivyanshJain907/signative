@@ -4,7 +4,7 @@ import { handleApiError } from "@/lib/api-response";
 import { requireUser } from "@/lib/authorization";
 import { writeAuditLog } from "@/lib/audit";
 import { connectToDatabase } from "@/lib/db";
-import { pricingConfigurationSchema } from "@/lib/costing/schemas";
+import { hasAppliedUpliftSlab } from "@/lib/quotations/selling-price.service";
 import { quotationDraftUpdateSchema } from "@/lib/quotations/schemas";
 import { canAccessQuotation } from "@/lib/quotations/access";
 import { Client } from "@/models/Client";
@@ -12,7 +12,6 @@ import { CostingSnapshotModel } from "@/models/costing/CostingSnapshot";
 import { Product } from "@/models/Product";
 import { Quotation } from "@/models/Quotation";
 import { User } from "@/models/User";
-import { PricingConfigurationModel } from "@/models/pricing/PricingConfiguration";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -24,27 +23,16 @@ export async function GET(_request: Request, { params }: RouteContext) {
       return NextResponse.json({ error: "Quotation not found." }, { status: 404 });
     }
     await connectToDatabase();
-    const [quotation, activePricing] = await Promise.all([
-      Quotation.findById(id).lean(),
-      actor.role === "EMPLOYEE"
-        ? PricingConfigurationModel.findOne({ isActive: true })
-            .select("configuration")
-            .lean()
-        : Promise.resolve(null),
-    ]);
+    const quotation = await Quotation.findById(id).lean();
     if (!quotation || !canAccessQuotation(quotation, actor.id, actor.role)) {
       return NextResponse.json({ error: "Quotation not found." }, { status: 404 });
     }
     const creator = await User.findById(quotation.createdBy)
       .select("name")
       .lean();
-    const configResult = activePricing
-      ? pricingConfigurationSchema.safeParse(activePricing.configuration)
-      : null;
-    const canSeePrice =
-      actor.role === "ADMIN" ||
-      (configResult?.success === true &&
-        configResult.data.sellingPrice.employeeCanViewSellingPrice);
+    const hasFinalPrice =
+      quotation.finalSellingPrice !== undefined &&
+      hasAppliedUpliftSlab(quotation.sellingPriceSnapshot);
     const detail: Record<string, unknown> = {
       _id: quotation._id.toString(),
       quotationNumber: quotation.quotationNumber,
@@ -66,12 +54,12 @@ export async function GET(_request: Request, { params }: RouteContext) {
       rootQuotation: quotation.rootQuotation?.toString(),
       previousRevision: quotation.previousRevision?.toString(),
     };
-    if (canSeePrice) {
+    if (actor.role === "ADMIN") {
       detail.finalSellingPrice = quotation.finalSellingPrice;
       detail.grandTotal = quotation.grandTotal;
-    }
-    if (actor.role === "ADMIN") {
       detail.sellingPriceSnapshot = quotation.sellingPriceSnapshot;
+    } else if (hasFinalPrice) {
+      detail.finalSellingPrice = quotation.finalSellingPrice;
     }
     if (actor.role === "ADMIN" && quotation.costingSnapshot) {
       detail.costingSnapshot = await CostingSnapshotModel.findById(

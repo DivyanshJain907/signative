@@ -168,12 +168,10 @@ export const pricingConfigurationSchema = z.object({
       employeeSelectable: z.boolean(),
     })).default([]),
     defaultSlabId: z.string().trim().min(1).max(64).nullable().default(null),
-    employeeCanViewSellingPrice: z.boolean().default(false),
     approvalRequired: z.boolean().default(true),
   }).default({
     upliftSlabs: [],
     defaultSlabId: null,
-    employeeCanViewSellingPrice: false,
     approvalRequired: true,
   }),
 });

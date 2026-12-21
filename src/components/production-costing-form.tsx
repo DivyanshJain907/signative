@@ -89,7 +89,7 @@ export function ProductionCostingForm({
   }
   const [options, setOptions] = useState<Options | null>(null);
   const [quotations, setQuotations] = useState<QuotationOption[]>([]);
-  const [quotationId, setQuotationId] = useState("");
+  const [quotationId, setQuotationId] = useState(initialQuotationId);
   const [paper, setPaper] = useState(initialPaper);
   const [side, setSide] = useState<"SINGLE_SIDE" | "BOTH_SIDES">("SINGLE_SIDE");
   const [laminations, setLaminations] = useState<string[]>([]);
@@ -115,8 +115,13 @@ export function ProductionCostingForm({
   const [canSelectUplift, setCanSelectUplift] = useState(false);
   const [finalizing, setFinalizing] = useState(false);
   const [finalizedStatus, setFinalizedStatus] = useState("");
+  const [finalSellingPrice, setFinalSellingPrice] = useState("");
 
   useEffect(() => {
+    const requestedQuote =
+      initialQuotationId ||
+      new URLSearchParams(window.location.search).get("quotationId");
+
     let active = true;
     Promise.all([
       fetch("/api/costing/options", { cache: "no-store" }),
@@ -136,16 +141,53 @@ export function ProductionCostingForm({
         setOptions(optionsBody);
         const availableQuotes = records.filter((quote: QuotationOption) => quote.status === "DRAFT");
         setQuotations(availableQuotes);
-        const requestedQuote =
-          initialQuotationId ||
-          new URLSearchParams(window.location.search).get("quotationId");
-        const selectedQuote = availableQuotes.find((quote: QuotationOption) => quote._id === requestedQuote) ?? availableQuotes[0];
+        const selectedQuote = requestedQuote
+          ? availableQuotes.find(
+              (quote: QuotationOption) => quote._id === requestedQuote,
+            )
+          : availableQuotes[0];
         if (selectedQuote) setQuotationId(selectedQuote._id);
+        else if (requestedQuote) setQuotationId(requestedQuote);
       })
       .catch((reason: Error) => { if (active) setError(reason.message); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [initialQuotationId]);
+
+  const missingFields: string[] = [];
+  if (!quotationId) missingFields.push("draft quotation");
+  if (!isPositiveNumber(paper.length)) missingFields.push("paper length");
+  if (!isPositiveNumber(paper.breadth)) missingFields.push("paper breadth");
+  if (!isPositiveNumber(paper.gsm)) missingFields.push("GSM");
+  if (!isPositiveInteger(paper.sheets)) missingFields.push("number of sheets");
+  if (!isPositiveInteger(paper.boxesPerSheet)) {
+    missingFields.push("boxes per sheet");
+  }
+  if (!complexity) missingFields.push("die complexity");
+  if (hotFoiling.required) {
+    if (!isPositiveNumber(hotFoiling.length)) missingFields.push("foiling length");
+    if (!isPositiveNumber(hotFoiling.breadth)) missingFields.push("foiling breadth");
+  }
+  if (corrosion.required && !corrosion.type) {
+    missingFields.push("corrosion type");
+  }
+  if (newDie.required && !newDie.type) missingFields.push("die type");
+  if (embossing.rubberBlockRequired) {
+    if (!isPositiveNumber(embossing.length)) {
+      missingFields.push("rubber block length");
+    }
+    if (!isPositiveNumber(embossing.breadth)) {
+      missingFields.push("rubber block breadth");
+    }
+  }
+  pvcPet.forEach((material, index) => {
+    if (!isPositiveNumber(material.length)) {
+      missingFields.push(`PVC/PET ${index + 1} length`);
+    }
+    if (!isPositiveNumber(material.breadth)) {
+      missingFields.push(`PVC/PET ${index + 1} breadth`);
+    }
+  });
 
   function applyPreset(id: string) {
     const preset = options?.presets.find((item) => item.id === id);
@@ -241,6 +283,7 @@ export function ProductionCostingForm({
         status: "DRAFT",
       });
       setFinalizedStatus("");
+      setFinalSellingPrice("");
       const optionsResponse = await fetch("/api/quotations/uplift-options", { cache: "no-store" });
       const optionsBody = await optionsResponse.json();
       if (!optionsResponse.ok) throw new Error(optionsBody.error ?? "Selling-price options could not be loaded.");
@@ -271,6 +314,7 @@ export function ProductionCostingForm({
       const body = await response.json();
       if (!response.ok) throw new Error(body.error ?? "Quotation could not be finalized.");
       setFinalizedStatus(body.quotation.status);
+      setFinalSellingPrice(body.quotation.finalSellingPrice ?? "");
       setSuccess(
         body.quotation.status === "PENDING_APPROVAL"
           ? "Quotation submitted for administrator approval."
@@ -477,7 +521,7 @@ export function ProductionCostingForm({
               <ReviewLine label="Pricing version" value={options?.configurationVersion ? `v${options.configurationVersion}` : "Not published"} />
             </dl>
             <p className="mt-4 rounded-md bg-slate-50 p-3 text-[11px] leading-5 text-slate-600">
-              Saving creates an immutable internal cost snapshot. This employee form will not show rates, module costs, or total job cost.
+              Employees can save this costing snapshot. Internal rates, module costs, and total job cost remain visible only to administrators.
             </p>
           </Panel>
         </div>
@@ -488,10 +532,10 @@ export function ProductionCostingForm({
         {step < steps.length - 1 ? (
           <button type="button" onClick={() => setStep(step + 1)} className="inline-flex h-10 items-center gap-2 rounded-md bg-[#214f66] px-4 text-xs font-semibold text-white hover:bg-[#193f52]">Continue <ArrowRight size={14} /></button>
         ) : (
-          <button type="button" disabled={pending || loading || !quotationId || !paper.length || !paper.breadth || !paper.gsm || !paper.sheets || !complexity} onClick={() => void submit()} className="inline-flex h-10 items-center gap-2 rounded-md bg-[#214f66] px-4 text-xs font-semibold text-white hover:bg-[#193f52] disabled:cursor-not-allowed disabled:opacity-50">{pending ? "Calculating securely…" : "Save costing snapshot"}</button>
+          <button type="button" disabled={pending || loading || missingFields.length > 0} onClick={() => void submit()} className="inline-flex h-10 items-center gap-2 rounded-md bg-[#214f66] px-4 text-xs font-semibold text-white hover:bg-[#193f52] disabled:cursor-not-allowed disabled:opacity-50">{pending ? "Calculating securely…" : "Save costing snapshot"}</button>
         )}
       </div>
-      {!loading && !quotationId && <div className="flex items-start gap-2 rounded-md border border-slate-200 bg-white p-3 text-[11px] text-slate-500"><AlertCircle size={14} className="mt-0.5 shrink-0" /> A draft quotation reference is required before costing can be saved.</div>}
+      {!loading && missingFields.length > 0 && <div className="flex items-start gap-2 rounded-md border border-slate-200 bg-white p-3 text-[11px] text-slate-500"><AlertCircle size={14} className="mt-0.5 shrink-0" /> Complete these fields to save costing: {missingFields.join(", ")}.</div>}
       {savedQuote && !finalizedStatus && (
         <section className="rounded-lg border border-slate-200 bg-white p-5">
           <h2 className="text-sm font-semibold text-slate-900">Selling price and submission</h2>
@@ -521,6 +565,7 @@ export function ProductionCostingForm({
         <section className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 p-5">
           <div>
             <p className="text-sm font-semibold text-emerald-900">{savedQuote.quotationNumber} · {finalizedStatus.replaceAll("_", " ")}</p>
+              {finalSellingPrice && <p className="mt-1 text-xs font-medium text-emerald-900">Final selling price: {formatSellingPrice(finalSellingPrice)}</p>}
             <p className="mt-1 text-xs text-emerald-800">Internal costing remains available only to administrators.</p>
           </div>
           <div className="flex gap-2">
@@ -591,4 +636,24 @@ function ReviewLine({ label, value }: { label: string; value: string }) {
 
 function Notice({ children }: { children: ReactNode }) {
   return <p className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-900">{children}</p>;
+}
+
+function isPositiveNumber(value: string) {
+  const number = Number(value);
+  return value.trim() !== "" && Number.isFinite(number) && number > 0;
+}
+
+function isPositiveInteger(value: string) {
+  return isPositiveNumber(value) && Number.isInteger(Number(value));
+}
+
+function formatSellingPrice(value: string) {
+  const amount = Number(value);
+  if (!Number.isFinite(amount)) return "—";
+  return new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(amount);
 }
