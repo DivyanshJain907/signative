@@ -6,6 +6,47 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Feedback } from "@/components/employee-manager";
 
 type QuotationOption = { _id: string; quotationNumber: string; status: string };
+type SavedProductionSpecifications = {
+  paper?: {
+    presetId?: string;
+    length?: number;
+    breadth?: number;
+    gsm?: number;
+    numberOfSheets?: number;
+    totalBoxes?: number;
+    boxesPerSheet?: number;
+    paperType?: PaperType;
+  };
+  printing?: { side?: "SINGLE_SIDE" | "BOTH_SIDES" };
+  laminations?: string[];
+  laminationDoubleSide?: boolean;
+  treatment?: {
+    hotFoiling?: {
+      required?: boolean;
+      length?: number;
+      breadth?: number;
+      positiveRequired?: boolean;
+      blockRequired?: boolean;
+    };
+    hybridUv?: { required?: boolean; blanketRequired?: boolean; plateRequired?: boolean };
+    spotUv?: { required?: boolean; positiveRequired?: boolean; frameRequired?: boolean };
+    varnishRequired?: boolean;
+  };
+  corrosion?: { required?: boolean; type?: "WHITE" | "BROWN" };
+  dieCutting?: {
+    complexity?: string;
+    newDieRequired?: boolean;
+    dieType?: "NORMAL" | "HARD";
+    embossBlockRequired?: boolean;
+  };
+  pasting?: { window?: string; side?: string; bottom?: string; sideTape?: string };
+  pvcPet?: Array<{
+    material: PvcEntry["material"];
+    length: number;
+    breadth: number;
+    sides: number;
+  }>;
+};
 type UpliftOption = { id: string; name: string; percentage?: number };
 type ProductPreset = {
   id: string;
@@ -153,6 +194,110 @@ export function ProductionCostingForm({
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [initialQuotationId]);
+
+  useEffect(() => {
+    if (!quotationId) return;
+    let active = true;
+    setError("");
+    fetch(`/api/quotations/${quotationId}`, { cache: "no-store" })
+      .then(async (response) => {
+        const body = await response.json();
+        if (!response.ok) {
+          throw new Error(body.error ?? "Draft production specifications could not be loaded.");
+        }
+        return body.quotation?.productionSpecifications as
+          | SavedProductionSpecifications
+          | undefined;
+      })
+      .then((specifications) => {
+        if (!active) return;
+        if (!specifications) {
+          setPaper(initialPaper);
+          setSide("SINGLE_SIDE");
+          setLaminations([]);
+          setLaminationDoubleSide(false);
+          setHotFoiling({ required: false, length: "", breadth: "", positiveRequired: false, blockRequired: false });
+          setHybridUv({ required: false, blanketRequired: false, plateRequired: false });
+          setSpotUv({ required: false, positiveRequired: false, frameRequired: false });
+          setVarnishRequired(false);
+          setCorrosion({ required: false, type: "" });
+          setComplexity("");
+          setNewDie({ required: false, type: "" });
+          setEmbossBlockRequired(false);
+          setPasting({ window: "NONE", side: "NONE", bottom: "NONE", sideTape: "NONE" });
+          setPvcPet([{ material: "PVC_150_MICRON", length: "", breadth: "", sides: "1" }]);
+          return;
+        }
+        const savedPaper = specifications.paper;
+        if (savedPaper) {
+          const totalBoxes = savedPaper.totalBoxes ??
+            (savedPaper.numberOfSheets && savedPaper.boxesPerSheet
+              ? savedPaper.numberOfSheets * savedPaper.boxesPerSheet
+              : undefined);
+          setPaper({
+            presetId: savedPaper.presetId ?? "",
+            length: savedPaper.length === undefined ? "" : String(savedPaper.length),
+            breadth: savedPaper.breadth === undefined ? "" : String(savedPaper.breadth),
+            gsm: savedPaper.gsm === undefined ? "" : String(savedPaper.gsm),
+            sheets: savedPaper.numberOfSheets === undefined ? "" : String(savedPaper.numberOfSheets),
+            totalBoxes: totalBoxes === undefined ? "" : String(totalBoxes),
+            paperType: savedPaper.paperType ?? "SBS",
+          });
+        }
+        setSide(specifications.printing?.side ?? "SINGLE_SIDE");
+        setLaminations(specifications.laminations ?? []);
+        setLaminationDoubleSide(specifications.laminationDoubleSide ?? false);
+        const treatment = specifications.treatment;
+        setHotFoiling({
+          required: treatment?.hotFoiling?.required ?? false,
+          length: treatment?.hotFoiling?.length === undefined ? "" : String(treatment.hotFoiling.length),
+          breadth: treatment?.hotFoiling?.breadth === undefined ? "" : String(treatment.hotFoiling.breadth),
+          positiveRequired: treatment?.hotFoiling?.positiveRequired ?? false,
+          blockRequired: treatment?.hotFoiling?.blockRequired ?? false,
+        });
+        setHybridUv({
+          required: treatment?.hybridUv?.required ?? false,
+          blanketRequired: treatment?.hybridUv?.blanketRequired ?? false,
+          plateRequired: treatment?.hybridUv?.plateRequired ?? false,
+        });
+        setSpotUv({
+          required: treatment?.spotUv?.required ?? false,
+          positiveRequired: treatment?.spotUv?.positiveRequired ?? false,
+          frameRequired: treatment?.spotUv?.frameRequired ?? false,
+        });
+        setVarnishRequired(treatment?.varnishRequired ?? false);
+        setCorrosion({
+          required: specifications.corrosion?.required ?? false,
+          type: specifications.corrosion?.type ?? "",
+        });
+        setComplexity(specifications.dieCutting?.complexity ?? "");
+        setNewDie({
+          required: specifications.dieCutting?.newDieRequired ?? false,
+          type: specifications.dieCutting?.dieType ?? "",
+        });
+        setEmbossBlockRequired(specifications.dieCutting?.embossBlockRequired ?? false);
+        setPasting({
+          window: specifications.pasting?.window ?? "NONE",
+          side: specifications.pasting?.side ?? "NONE",
+          bottom: specifications.pasting?.bottom ?? "NONE",
+          sideTape: specifications.pasting?.sideTape ?? "NONE",
+        });
+        setPvcPet(
+          specifications.pvcPet?.length
+            ? specifications.pvcPet.map((material) => ({
+                ...material,
+                length: String(material.length),
+                breadth: String(material.breadth),
+                sides: String(material.sides),
+              }))
+            : [{ material: "PVC_150_MICRON", length: "", breadth: "", sides: "1" }],
+        );
+      })
+      .catch((reason: Error) => {
+        if (active) setError(reason.message);
+      });
+    return () => { active = false; };
+  }, [quotationId]);
 
   const missingFields: string[] = [];
   if (!quotationId) missingFields.push("draft quotation");
