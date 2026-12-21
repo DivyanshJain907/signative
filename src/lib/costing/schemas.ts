@@ -119,11 +119,7 @@ export const pricingConfigurationSchema = z.object({
       HARD: optionalRate,
     }),
     embossBlockCharge: optionalRate,
-    embossPositiveCharge: optionalRate,
-    rubberBlockRatePerSquareInch: optionalRate,
-    embossingRatePerThousandImpressions: optionalRate,
-    impressionRateStep: z.number().int().positive(),
-    maximumConfiguredImpressions: z.number().int().positive(),
+    bufferSheets: z.number().int().nonnegative().default(200),
   }),
   pasting: z.object({
     windowPerThousandBoxes: z.object({
@@ -234,11 +230,6 @@ export const costingInputSchema = z
       newDieRequired: z.boolean().default(false),
       dieType: z.enum(["NORMAL", "HARD"]).optional(),
       embossBlockRequired: z.boolean().default(false),
-      embossingRequired: z.boolean().default(false),
-      embossPositiveRequired: z.boolean().default(false),
-      rubberBlockRequired: z.boolean().default(false),
-      rubberBlockLength: positive.optional(),
-      rubberBlockBreadth: positive.optional(),
     }),
     pasting: z.object({
       window: z.enum(["NONE", "THREE_TO_FIVE_INCH", "SIX_TO_TEN_INCH"]).default("NONE"),
@@ -273,13 +264,5 @@ export const costingInputSchema = z
     }
     if (input.dieCutting.newDieRequired && !input.dieCutting.dieType) {
       context.addIssue({ code: "custom", path: ["dieCutting", "dieType"], message: "Select a new die type." });
-    }
-    if (input.dieCutting.rubberBlockRequired) {
-      if (!input.dieCutting.rubberBlockLength) {
-        context.addIssue({ code: "custom", path: ["dieCutting", "rubberBlockLength"], message: "Rubber block length is required." });
-      }
-      if (!input.dieCutting.rubberBlockBreadth) {
-        context.addIssue({ code: "custom", path: ["dieCutting", "rubberBlockBreadth"], message: "Rubber block breadth is required." });
-      }
     }
   });

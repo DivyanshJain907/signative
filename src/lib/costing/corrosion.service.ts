@@ -23,7 +23,8 @@ export function calculateCorrosion(
     cost: decimal(paper.length)
       .mul(paper.breadth)
       .mul(rate)
-      .mul(paper.numberOfSheets),
+      .mul(paper.numberOfSheets)
+      .plus(paper.numberOfSheets),
     type: input.type,
   };
 }

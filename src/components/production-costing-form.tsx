@@ -102,7 +102,6 @@ export function ProductionCostingForm({
   const [complexity, setComplexity] = useState("");
   const [newDie, setNewDie] = useState({ required: false, type: "" as "" | "NORMAL" | "HARD" });
   const [embossBlockRequired, setEmbossBlockRequired] = useState(false);
-  const [embossing, setEmbossing] = useState({ required: false, positiveRequired: false, rubberBlockRequired: false, length: "", breadth: "" });
   const [pasting, setPasting] = useState({ window: "NONE", side: "NONE", bottom: "NONE", sideTape: "NONE" });
   const [pvcPet, setPvcPet] = useState<PvcEntry[]>([]);
   const [carriageRequired, setCarriageRequired] = useState(true);
@@ -173,14 +172,6 @@ export function ProductionCostingForm({
     missingFields.push("corrosion type");
   }
   if (newDie.required && !newDie.type) missingFields.push("die type");
-  if (embossing.rubberBlockRequired) {
-    if (!isPositiveNumber(embossing.length)) {
-      missingFields.push("rubber block length");
-    }
-    if (!isPositiveNumber(embossing.breadth)) {
-      missingFields.push("rubber block breadth");
-    }
-  }
   pvcPet.forEach((material, index) => {
     if (!isPositiveNumber(material.length)) {
       missingFields.push(`PVC/PET ${index + 1} length`);
@@ -250,15 +241,6 @@ export function ProductionCostingForm({
         newDieRequired: newDie.required,
         ...(newDie.required ? { dieType: newDie.type } : {}),
         embossBlockRequired,
-        embossingRequired: embossing.required,
-        embossPositiveRequired: embossing.positiveRequired,
-        rubberBlockRequired: embossing.rubberBlockRequired,
-        ...(embossing.rubberBlockRequired
-          ? {
-              rubberBlockLength: Number(embossing.length),
-              rubberBlockBreadth: Number(embossing.breadth),
-            }
-          : {}),
       },
       pasting,
       pvcPet: pvcPet.map((material) => ({
@@ -452,7 +434,7 @@ export function ProductionCostingForm({
       )}
 
       {step === 4 && (
-        <Panel title="Die cutting and embossing" detail="Cutting impressions use the actual entered sheet quantity; no printing buffer is applied.">
+        <Panel title="Die cutting and embossing" detail="Die cutting uses slab-rounded impressions after the configured buffer. Embossing production uses the actual sheet count.">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Die complexity">
               <select value={complexity} onChange={(event) => setComplexity(event.target.value)} className={controlClass}>
@@ -473,16 +455,6 @@ export function ProductionCostingForm({
               </Field>}
             </ConditionalSection>
             <Check label="Emboss block required" checked={embossBlockRequired} onChange={setEmbossBlockRequired} />
-            <ConditionalSection title="Embossing production required" checked={embossing.required} onChange={(required) => setEmbossing({ ...embossing, required })}>
-              {embossing.required && <div className="grid gap-3 sm:grid-cols-2">
-                <Check label="Positive required" checked={embossing.positiveRequired} onChange={(positiveRequired) => setEmbossing({ ...embossing, positiveRequired })} />
-                <Check label="Rubber block required" checked={embossing.rubberBlockRequired} onChange={(rubberBlockRequired) => setEmbossing({ ...embossing, rubberBlockRequired })} />
-                {embossing.rubberBlockRequired && <>
-                  <NumberField label="Rubber block length (inches)" value={embossing.length} onChange={(length) => setEmbossing({ ...embossing, length })} required />
-                  <NumberField label="Rubber block breadth (inches)" value={embossing.breadth} onChange={(breadth) => setEmbossing({ ...embossing, breadth })} required />
-                </>}
-              </div>}
-            </ConditionalSection>
           </div>
         </Panel>
       )}

@@ -77,6 +77,7 @@ export function calculateJobCost(
       chargeablePrintingSheets: printing.chargeableSheets,
       printingSide: printing.side,
       dieCuttingImpressions: die.impressions,
+      chargeableDieCuttingImpressions: die.chargeableImpressions,
       lamination: lamination.breakdown,
       treatment: treatment.costs,
       pasting: pasting.operationCosts,

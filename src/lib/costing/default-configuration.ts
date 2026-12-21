@@ -143,11 +143,7 @@ export const DEFAULT_PRICING_CONFIGURATION: PricingConfiguration = {
       HARD: 3000,
     },
     embossBlockCharge: 2000,
-    embossPositiveCharge: 100,
-    rubberBlockRatePerSquareInch: 18,
-    embossingRatePerThousandImpressions: 600,
-    impressionRateStep: 1000,
-    maximumConfiguredImpressions: 20000,
+    bufferSheets: 200,
   },
   pasting: {
     windowPerThousandBoxes: {

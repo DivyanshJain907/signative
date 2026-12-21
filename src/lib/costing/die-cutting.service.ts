@@ -2,26 +2,26 @@ import { CostingRuleError } from "@/lib/costing/errors";
 import { decimal, requireRate } from "@/lib/costing/decimal";
 import type { CostingInput, PricingConfiguration } from "@/types/costing";
 
+const IMPRESSION_RATE_STEP = 1000;
+
 export function calculateDieCutting(
   paper: CostingInput["paper"],
   input: CostingInput["dieCutting"],
   pricing: PricingConfiguration,
 ) {
   const impressions = paper.numberOfSheets;
-  if (impressions > pricing.dieCutting.maximumConfiguredImpressions) {
-    throw new CostingRuleError(
-      `Die cutting is configured up to ${pricing.dieCutting.maximumConfiguredImpressions} impressions.`,
-      "INVALID_COSTING_INPUT",
-      400,
-    );
-  }
   const rate = requireRate(
     pricing.dieCutting.ratePerThousandImpressions[input.complexity],
     `${input.complexity} die cutting`,
   );
+  const afterBuffer = Math.max(0, impressions - pricing.dieCutting.bufferSheets);
+  const chargeableImpressions = Math.max(
+    Math.ceil(afterBuffer / IMPRESSION_RATE_STEP) * IMPRESSION_RATE_STEP,
+    IMPRESSION_RATE_STEP,
+  );
   const dieCuttingCost = rate
-    .mul(impressions)
-    .div(pricing.dieCutting.impressionRateStep);
+    .mul(chargeableImpressions)
+    .div(IMPRESSION_RATE_STEP);
 
   let dieMakingCost = decimal(0);
   if (input.newDieRequired) {
@@ -38,49 +38,15 @@ export function calculateDieCutting(
     );
   }
 
-  let embossingCost = decimal(0);
-  if (input.embossBlockRequired) {
-    embossingCost = embossingCost.plus(
-      requireRate(
-        pricing.dieCutting.embossBlockCharge,
-        "Emboss block creation",
-      ),
-    );
-  }
-  if (input.embossingRequired) {
-    if (input.embossPositiveRequired) {
-      embossingCost = embossingCost.plus(
-        requireRate(pricing.dieCutting.embossPositiveCharge, "Emboss positive"),
-      );
-    }
-    if (input.rubberBlockRequired) {
-      if (!input.rubberBlockLength || !input.rubberBlockBreadth) {
-        throw new CostingRuleError(
-          "Rubber block dimensions are required.",
-          "INVALID_COSTING_INPUT",
-          400,
-        );
-      }
-      embossingCost = embossingCost.plus(
-        decimal(input.rubberBlockLength)
-          .mul(input.rubberBlockBreadth)
-          .mul(
-            requireRate(
-              pricing.dieCutting.rubberBlockRatePerSquareInch,
-              "Rubber block",
-            ),
-          ),
-      );
-    }
-    embossingCost = embossingCost.plus(
-      requireRate(
-        pricing.dieCutting.embossingRatePerThousandImpressions,
-        "Embossing production",
-      )
-        .mul(impressions)
-        .div(pricing.dieCutting.impressionRateStep),
-    );
-  }
+  const embossingCost = input.embossBlockRequired
+    ? requireRate(pricing.dieCutting.embossBlockCharge, "Emboss block creation")
+    : decimal(0);
 
-  return { dieMakingCost, dieCuttingCost, embossingCost, impressions };
+  return {
+    dieMakingCost,
+    dieCuttingCost,
+    embossingCost,
+    impressions,
+    chargeableImpressions,
+  };
 }

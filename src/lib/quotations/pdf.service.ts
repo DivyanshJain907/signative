@@ -115,7 +115,7 @@ function specificationRows(
       "Die cutting",
       `${String(dieCutting.complexity ?? "").replaceAll("_", " ")}${dieCutting.newDieRequired ? `; new ${String(dieCutting.dieType ?? "").toLowerCase()} die` : ""}`,
     ]);
-    if (dieCutting.embossingRequired) rows.push(["Embossing", "Included"]);
+    if (dieCutting.embossBlockRequired) rows.push(["Emboss block", "Included"]);
   }
   const pasting = specifications.pasting as
     | Record<string, unknown>
