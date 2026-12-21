@@ -111,10 +111,9 @@ export const DEFAULT_PRICING_CONFIGURATION: PricingConfiguration = {
     },
     spotUv: {
       ratePerSheetByPaperSize: {
-        "13x19": 2.75,
-        "18x25": 2.5,
-        "19x26": 3,
-        "22x28": 4,
+        "13x19 to 18.5x25.5": 2.75,
+        "19x26 to 21.5x27.5": 3,
+        "22x28 and above": 4,
       },
       minimumProcessingCharge: 1800,
       minimumPolicy: "UNRESOLVED",

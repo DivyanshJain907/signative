@@ -4,6 +4,49 @@ import type { CostingInput, PricingConfiguration } from "@/types/costing";
 
 type TreatmentName = "HOT_FOILING" | "HYBRID_UV" | "SPOT_UV" | "VARNISH";
 
+function spotUvRateForPaperSize(
+  length: number,
+  breadth: number,
+  rates: Record<string, number>,
+) {
+  const dimensions = [length, breadth].sort((a, b) => a - b);
+  const sizePattern = /(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)/g;
+
+  for (const [rule, rate] of Object.entries(rates)) {
+    const bounds = [...rule.matchAll(sizePattern)].map((match) =>
+      [Number(match[1]), Number(match[2])].sort((a, b) => a - b),
+    );
+    if (bounds.length === 0) continue;
+
+    if (bounds.length === 1 && rule.toLowerCase().includes("above")) {
+      if (dimensions[0] >= bounds[0][0] && dimensions[1] >= bounds[0][1]) {
+        return rate;
+      }
+      continue;
+    }
+
+    if (bounds.length === 2) {
+      const [minimum, maximum] = bounds;
+      if (
+        dimensions[0] >= minimum[0] &&
+        dimensions[1] >= minimum[1] &&
+        dimensions[0] <= maximum[0] &&
+        dimensions[1] <= maximum[1]
+      ) {
+        return rate;
+      }
+      continue;
+    }
+
+    // Keep already-published exact-size configurations working during migration.
+    if (bounds.length === 1 && dimensions[0] === bounds[0][0] && dimensions[1] === bounds[0][1]) {
+      return rate;
+    }
+  }
+
+  return undefined;
+}
+
 function assertCombinationsAllowed(
   selected: TreatmentName[],
   allowed: TreatmentName[][],
@@ -150,8 +193,11 @@ export function calculateTreatments(
 
   if (input.spotUv.required) {
     const paperKey = dimensionKey(paper.length, paper.breadth);
-    const rateValue =
-      pricing.treatment.spotUv.ratePerSheetByPaperSize[paperKey];
+    const rateValue = spotUvRateForPaperSize(
+      paper.length,
+      paper.breadth,
+      pricing.treatment.spotUv.ratePerSheetByPaperSize,
+    );
     if (rateValue === undefined) {
       throw new CostingRuleError(
         `Spot UV rate for paper size ${paperKey} is not configured.`,
