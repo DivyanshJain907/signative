@@ -410,7 +410,11 @@ export function ProductionCostingForm({
         body: JSON.stringify(payload),
       });
       const body = await response.json();
-      if (!response.ok) throw new Error(body.error ?? "Costing could not be saved.");
+      if (!response.ok) {
+        const details = Array.isArray(body.details) ? body.details.join(" ") : "";
+        const version = body.pricingVersion ? ` (pricing v${body.pricingVersion})` : "";
+        throw new Error([`${body.error ?? "Costing could not be saved."}${version}`, details].filter(Boolean).join(" "));
+      }
       const currentQuote = quotations.find((quote) => quote._id === quotationId);
       setSavedQuote(currentQuote ?? {
         _id: quotationId,

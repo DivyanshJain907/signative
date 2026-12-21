@@ -59,9 +59,15 @@ export async function POST(request: Request) {
       activePricing.configuration,
     );
     if (!configResult.success) {
-      throw new CostingRuleError(
-        "The active pricing configuration is invalid. An administrator must review it.",
-        "MISSING_PRICING",
+      return NextResponse.json(
+        {
+          error: "The active pricing configuration is invalid. An administrator must review it.",
+          pricingVersion: activePricing.version,
+          details: configResult.error.issues.map((issue) =>
+            `${issue.path.join(".") || "configuration"}: ${issue.message}`,
+          ),
+        },
+        { status: 409 },
       );
     }
     const pricing = configResult.data;
