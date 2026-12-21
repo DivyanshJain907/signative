@@ -9,9 +9,11 @@ import type {
 export function calculateLamination(
   paper: CostingInput["paper"],
   selections: LaminationType[],
+  doubleSide: boolean,
   pricing: PricingConfiguration,
 ) {
   const area = decimal(paper.length).mul(paper.breadth);
+  const sideMultiplier = doubleSide ? 2 : 1;
   let total = decimal(0);
   const breakdown: Record<string, string> = {};
 
@@ -27,7 +29,8 @@ export function calculateLamination(
     const cost = area
       .mul(rate)
       .div(100)
-      .mul(paper.numberOfSheets);
+      .mul(paper.numberOfSheets)
+      .mul(sideMultiplier);
     breakdown[selection] = cost.toString();
     total = total.plus(cost);
   }

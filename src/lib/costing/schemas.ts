@@ -209,6 +209,7 @@ export const costingInputSchema = z
       "GOLD_FOIL_MATT",
       "GOLD_FOIL_GLOSSY",
     ])).default([]),
+    laminationDoubleSide: z.boolean().default(false),
     treatment: z.object({
       hotFoiling: requiredChoice.extend({
         ...optionalDimension.shape,

@@ -19,6 +19,7 @@ export function calculateJobCost(
   const lamination = calculateLamination(
     input.paper,
     input.laminations,
+    input.laminationDoubleSide,
     pricing,
   );
   const treatment = calculateTreatments(

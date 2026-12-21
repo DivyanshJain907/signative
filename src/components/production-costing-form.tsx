@@ -93,6 +93,7 @@ export function ProductionCostingForm({
   const [paper, setPaper] = useState(initialPaper);
   const [side, setSide] = useState<"SINGLE_SIDE" | "BOTH_SIDES">("SINGLE_SIDE");
   const [laminations, setLaminations] = useState<string[]>([]);
+  const [laminationDoubleSide, setLaminationDoubleSide] = useState(false);
   const [hotFoiling, setHotFoiling] = useState({ required: false, length: "", breadth: "", positiveRequired: false, blockRequired: false });
   const [hybridUv, setHybridUv] = useState({ required: false, blanketRequired: false, plateRequired: false });
   const [spotUv, setSpotUv] = useState({ required: false, positiveRequired: false, frameRequired: false });
@@ -223,6 +224,7 @@ export function ProductionCostingForm({
       },
       printing: { side },
       laminations,
+      laminationDoubleSide,
       treatment: {
         hotFoiling: {
           required: hotFoiling.required,
@@ -397,11 +399,14 @@ export function ProductionCostingForm({
       )}
 
       {step === 2 && (
-        <Panel title="Lamination" detail="Select all lamination types configured by the administrator.">
+        <Panel title="Lamination" detail="Select all lamination types configured by the administrator, then choose whether to apply them to both sides.">
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {laminationOptions.map(([value, label]) => (
               <Check key={value} label={label} checked={laminations.includes(value)} onChange={(checked) => setLaminations(checked ? [...laminations, value] : laminations.filter((item) => item !== value))} />
             ))}
+          </div>
+          <div className="mt-4 border-t border-slate-100 pt-3">
+            <Check label="Lamination on both sides (double the lamination cost)" checked={laminationDoubleSide} onChange={setLaminationDoubleSide} />
           </div>
         </Panel>
       )}
