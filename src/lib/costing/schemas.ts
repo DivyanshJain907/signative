@@ -146,7 +146,7 @@ export const pricingConfigurationSchema = z.object({
       PET_300_MICRON: optionalRate,
     }),
   }),
-  carriage: z.object({}),
+  carriage: z.object({}).default({}),
   labourAndJsc: z.object({
     enabled: z.boolean(),
     labourFixedCharge: optionalRate,
