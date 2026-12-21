@@ -106,7 +106,6 @@ export function ProductionCostingForm({
   const [pvcPet, setPvcPet] = useState<PvcEntry[]>([
     { material: "PVC_150_MICRON", length: "", breadth: "", sides: "1" },
   ]);
-  const [carriageRequired, setCarriageRequired] = useState(true);
   const [loading, setLoading] = useState(true);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -258,7 +257,6 @@ export function ProductionCostingForm({
         breadth: Number(material.breadth),
         sides: Number(material.sides),
       })),
-      carriageRequired,
     };
 
     try {
@@ -469,18 +467,15 @@ export function ProductionCostingForm({
       )}
 
       {step === 5 && (
-        <Panel title="Pasting" detail="Rates are applied to total boxes. Window pasting is multiplied by the total PVC/PET side count when materials are selected.">
+        <div className="space-y-4">
+          <Panel title="Pasting" detail="Rates are applied to total boxes. Window pasting is multiplied by the total PVC/PET side count when materials are selected.">
           <div className="grid gap-4 sm:grid-cols-2">
             <EnumSelect label="1. Window pasting" value={pasting.window} options={[["NONE", "Not required"], ["THREE_TO_FIVE_INCH", "3–5 inch window"], ["SIX_TO_TEN_INCH", "6–10 inch window"]]} onChange={(window) => setPasting({ ...pasting, window })} />
             <EnumSelect label="2. Side pasting" value={pasting.side} options={[["NONE", "Not required"], ["AUTOMATIC", "Automatic"], ["MANUAL", "Manual"]]} onChange={(side) => setPasting({ ...pasting, side })} />
             <EnumSelect label="3. Bottom pasting" value={pasting.bottom} options={[["NONE", "Not required"], ["FOUR_TO_SEVEN_INCH", "4–7 inch box"], ["EIGHT_TO_TWELVE_INCH", "8–12 inch box"]]} onChange={(bottom) => setPasting({ ...pasting, bottom })} />
             <EnumSelect label="Optional side-tape pasting" value={pasting.sideTape} options={[["NONE", "Not required"], ["THREE_TO_FIVE_INCH", "3–5 inch joint"], ["SIX_TO_TEN_INCH", "6–10 inch joint"]]} onChange={(sideTape) => setPasting({ ...pasting, sideTape })} />
           </div>
-        </Panel>
-      )}
-
-      {step === 6 && (
-        <div className="space-y-4">
+          </Panel>
           <Panel title="PVC / PET materials" detail="Enter each material's length, breadth, and side count. Per-box cost is length × breadth × selected rate × sides, then multiplied by total boxes.">
             <div className="space-y-3">
               {pvcPet.map((item, index) => (
@@ -495,9 +490,11 @@ export function ProductionCostingForm({
               <button type="button" onClick={() => setPvcPet((items) => [...items, { material: "PVC_150_MICRON", length: "", breadth: "", sides: "1" }])} className="inline-flex h-9 items-center gap-1.5 rounded-md border border-slate-300 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"><Plus size={14} /> Add PVC/PET material</button>
             </div>
           </Panel>
-          <Panel title="Carriage inward" detail="Uses paper configuration; no dimensions or sheets are re-entered.">
-            <Check label="Include carriage inward" checked={carriageRequired} onChange={setCarriageRequired} />
-          </Panel>
+        </div>
+      )}
+
+      {step === 6 && (
+        <div className="space-y-4">
           <Panel title="Review" detail="The full costing is calculated on the server and visible only to administrators.">
             <dl className="grid gap-3 text-xs sm:grid-cols-2">
               <ReviewLine label="Quotation" value={quotations.find((quote) => quote._id === quotationId)?.quotationNumber ?? "Not selected"} />

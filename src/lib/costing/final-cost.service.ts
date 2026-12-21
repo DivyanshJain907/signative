@@ -40,10 +40,7 @@ export function calculateJobCost(
     pvcSideCount || 1,
   );
   const pvcPet = calculatePvcPet(paper.totalBoxes, input.pvcPet, pricing);
-  const carriage = calculateCarriage(
-    input.paper,
-    input.carriageRequired,
-  );
+  const carriage = calculateCarriage(input.paper);
 
   let labour = decimal(0);
   let jsc = decimal(0);

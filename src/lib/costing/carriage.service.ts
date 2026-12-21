@@ -5,9 +5,7 @@ const CARRIAGE_RATE_PER_KG = 2.5;
 
 export function calculateCarriage(
   paper: CostingInput["paper"],
-  required: boolean,
 ) {
-  if (!required) return decimal(0);
   return decimal(paper.length)
     .mul(paper.breadth)
     .mul(paper.gsm)

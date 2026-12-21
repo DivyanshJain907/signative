@@ -246,7 +246,6 @@ export const costingInputSchema = z
       breadth: positive,
       sides: z.number().int().positive(),
     })).max(20).default([]),
-    carriageRequired: z.boolean().default(true),
   })
   .superRefine((input, context) => {
     if (input.treatment.hotFoiling.required) {
