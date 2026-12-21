@@ -13,5 +13,6 @@ export function calculateCarriage(
     .mul(paper.gsm)
     .mul(paper.numberOfSheets)
     .div(1550)
+    .div(1000)
     .mul(rate);
 }
