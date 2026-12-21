@@ -103,7 +103,9 @@ export function ProductionCostingForm({
   const [newDie, setNewDie] = useState({ required: false, type: "" as "" | "NORMAL" | "HARD" });
   const [embossBlockRequired, setEmbossBlockRequired] = useState(false);
   const [pasting, setPasting] = useState({ window: "NONE", side: "NONE", bottom: "NONE", sideTape: "NONE" });
-  const [pvcPet, setPvcPet] = useState<PvcEntry[]>([]);
+  const [pvcPet, setPvcPet] = useState<PvcEntry[]>([
+    { material: "PVC_150_MICRON", length: "", breadth: "", sides: "1" },
+  ]);
   const [carriageRequired, setCarriageRequired] = useState(true);
   const [loading, setLoading] = useState(true);
   const [pending, setPending] = useState(false);
@@ -164,6 +166,9 @@ export function ProductionCostingForm({
     missingFields.push("boxes per sheet");
   }
   if (!complexity) missingFields.push("die complexity");
+  const activePvcPet = pvcPet.filter(
+    (material) => material.length.trim() !== "" || material.breadth.trim() !== "",
+  );
   if (hotFoiling.required) {
     if (!isPositiveNumber(hotFoiling.length)) missingFields.push("foiling length");
     if (!isPositiveNumber(hotFoiling.breadth)) missingFields.push("foiling breadth");
@@ -173,6 +178,7 @@ export function ProductionCostingForm({
   }
   if (newDie.required && !newDie.type) missingFields.push("die type");
   pvcPet.forEach((material, index) => {
+    if (material.length.trim() === "" && material.breadth.trim() === "") return;
     if (!isPositiveNumber(material.length)) {
       missingFields.push(`PVC/PET ${index + 1} length`);
     }
@@ -246,7 +252,7 @@ export function ProductionCostingForm({
         embossBlockRequired,
       },
       pasting,
-      pvcPet: pvcPet.map((material) => ({
+      pvcPet: activePvcPet.map((material) => ({
         ...material,
         length: Number(material.length),
         breadth: Number(material.breadth),
