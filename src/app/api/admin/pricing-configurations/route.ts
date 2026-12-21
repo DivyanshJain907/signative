@@ -28,7 +28,7 @@ export async function GET() {
             version: active.version,
             name: active.name,
             effectiveFrom: active.effectiveFrom,
-            configuration: active.configuration,
+            configuration: pricingConfigurationSchema.parse(active.configuration),
           }
         : null,
       draft: active ? undefined : DEFAULT_PRICING_CONFIGURATION,
