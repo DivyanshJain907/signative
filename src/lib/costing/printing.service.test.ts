@@ -9,7 +9,7 @@ const paper: CostingInput["paper"] = {
   breadth: 20,
   gsm: 300,
   numberOfSheets: 1200,
-  boxesPerSheet: 1,
+  totalBoxes: 1200,
   paperType: "SBS",
 };
 

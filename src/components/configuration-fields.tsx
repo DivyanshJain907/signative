@@ -48,7 +48,6 @@ function createArrayItem(path: PathPart[]): unknown {
       paperBreadth: 0,
       gsm: 0,
       paperType: "SBS",
-      boxesPerSheet: 1,
       printingMachineId: null,
     };
   }

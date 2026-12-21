@@ -27,7 +27,6 @@ export async function GET() {
         paperBreadth: preset.paperBreadth,
         gsm: preset.gsm,
         paperType: preset.paperType,
-        boxesPerSheet: preset.boxesPerSheet,
       })),
       laminationOptions: [
         "GLOSSY",

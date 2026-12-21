@@ -31,7 +31,7 @@ export function calculatePaper(
     .div(1550);
   const weight = weightInGrams.div(1000);
   const cost = weight.mul(rate);
-  const boxes = decimal(input.numberOfSheets).mul(input.boxesPerSheet);
+  const boxes = decimal(input.totalBoxes);
 
   return { weight, cost, totalBoxes: boxes };
 }

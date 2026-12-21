@@ -67,7 +67,7 @@ function specificationRows(
     ]);
     rows.push([
       "Order quantity",
-      `${String(paper.numberOfSheets ?? "")} sheets × ${String(paper.boxesPerSheet ?? "")} boxes per sheet`,
+      `${String(paper.totalBoxes ?? Number(paper.numberOfSheets ?? 0) * Number(paper.boxesPerSheet ?? 0))} boxes (${String(paper.numberOfSheets ?? "")} sheets)`,
     ]);
   }
   if (printing) {
@@ -274,16 +274,16 @@ export function generateQuotationPdf(quotation: ClientFacingQuotation) {
     document.text("Unit price", columns[2], y + 7, { width: 90, align: "right" });
     document.text("Amount", columns[3] - 95, y + 7, { width: 87, align: "right" });
     y += 22;
+    const paperSpecifications = quotation.specifications?.paper as
+      | Record<string, unknown>
+      | undefined;
     const quantity = Math.max(
       1,
       Number(
-        (quotation.specifications?.paper as Record<string, unknown> | undefined)
-          ?.numberOfSheets ?? 1,
-      ) *
-        Number(
-          (quotation.specifications?.paper as Record<string, unknown> | undefined)
-            ?.boxesPerSheet ?? 1,
-        ),
+        paperSpecifications?.totalBoxes ??
+          Number(paperSpecifications?.numberOfSheets ?? 1) *
+            Number(paperSpecifications?.boxesPerSheet ?? 1),
+      ),
     );
     const unitPrice = total.div(quantity);
     document.font("Helvetica").fontSize(9).fillColor("#0f172a");

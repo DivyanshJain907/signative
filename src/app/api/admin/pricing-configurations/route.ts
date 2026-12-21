@@ -18,6 +18,30 @@ function cleanConfigurationForAdmin(configuration: unknown) {
   }
 
   const cleaned = { ...(configuration as Record<string, unknown>) };
+  const rawPaper = cleaned.paper;
+  if (
+    typeof rawPaper === "object" &&
+    rawPaper !== null &&
+    !Array.isArray(rawPaper)
+  ) {
+    const paper = { ...(rawPaper as Record<string, unknown>) };
+    if (Array.isArray(paper.presets)) {
+      paper.presets = paper.presets.map((preset) => {
+        if (
+          typeof preset !== "object" ||
+          preset === null ||
+          Array.isArray(preset)
+        ) {
+          return preset;
+        }
+        const currentPreset = { ...(preset as Record<string, unknown>) };
+        delete currentPreset.boxesPerSheet;
+        return currentPreset;
+      });
+    }
+    cleaned.paper = paper;
+  }
+
   const rawDieCutting = cleaned.dieCutting;
   if (
     typeof rawDieCutting === "object" &&

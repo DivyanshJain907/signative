@@ -21,7 +21,6 @@ const paperPresetSchema = z.object({
   paperBreadth: positive,
   gsm: positive,
   paperType: paperTypeSchema,
-  boxesPerSheet: z.number().int().positive(),
   printingMachineId: z.string().trim().min(1).max(64).nullable(),
 });
 
@@ -188,7 +187,7 @@ export const costingInputSchema = z
       breadth: positive,
       gsm: positive,
       numberOfSheets: z.number().int().positive().max(10_000_000),
-      boxesPerSheet: z.number().int().positive().max(100_000),
+      totalBoxes: z.number().int().positive().max(1_000_000_000_000),
       paperType: paperTypeSchema,
     }),
     printing: z.object({

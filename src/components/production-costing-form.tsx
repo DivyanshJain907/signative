@@ -16,7 +16,6 @@ type ProductPreset = {
   paperBreadth: number;
   gsm: number;
   paperType: PaperType;
-  boxesPerSheet: number;
 };
 type PaperType =
   | "SBS"
@@ -30,7 +29,7 @@ type PaperForm = {
   breadth: string;
   gsm: string;
   sheets: string;
-  boxesPerSheet: string;
+  totalBoxes: string;
   paperType: PaperType;
 };
 type PvcEntry = {
@@ -64,7 +63,7 @@ const initialPaper: PaperForm = {
   breadth: "",
   gsm: "",
   sheets: "",
-  boxesPerSheet: "",
+  totalBoxes: "",
   paperType: "SBS",
 };
 
@@ -161,8 +160,8 @@ export function ProductionCostingForm({
   if (!isPositiveNumber(paper.breadth)) missingFields.push("paper breadth");
   if (!isPositiveNumber(paper.gsm)) missingFields.push("GSM");
   if (!isPositiveInteger(paper.sheets)) missingFields.push("number of sheets");
-  if (!isPositiveInteger(paper.boxesPerSheet)) {
-    missingFields.push("boxes per sheet");
+  if (!isPositiveInteger(paper.totalBoxes)) {
+    missingFields.push("total boxes");
   }
   if (!complexity) missingFields.push("die complexity");
   const activePvcPet = pvcPet.filter(
@@ -199,7 +198,7 @@ export function ProductionCostingForm({
             breadth: String(preset.paperBreadth),
             gsm: String(preset.gsm),
             sheets: paper.sheets,
-            boxesPerSheet: String(preset.boxesPerSheet),
+            totalBoxes: paper.totalBoxes,
             paperType: preset.paperType,
           }
         : { ...paper, presetId: "" },
@@ -218,7 +217,7 @@ export function ProductionCostingForm({
         breadth: Number(paper.breadth),
         gsm: Number(paper.gsm),
         numberOfSheets: Number(paper.sheets),
-        boxesPerSheet: Number(paper.boxesPerSheet),
+        totalBoxes: Number(paper.totalBoxes),
         paperType: paper.paperType,
       },
       printing: { side },
@@ -354,7 +353,7 @@ export function ProductionCostingForm({
       )}
 
       {step === 0 && (
-        <Panel title="Paper configuration" detail="Paper weight and total box quantity are computed from these values on the server.">
+        <Panel title="Paper configuration" detail="Paper weight is calculated from the paper specifications. Enter total boxes directly for pasting and PVC/PET costing.">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <Field label="Product preset">
               <select value={paper.presetId} onChange={(event) => applyPreset(event.target.value)} className={controlClass}>
@@ -366,7 +365,7 @@ export function ProductionCostingForm({
             <NumberField label="Paper breadth (inches)" value={paper.breadth} onChange={(value) => setPaper({ ...paper, breadth: value, presetId: "" })} required />
             <NumberField label="GSM" value={paper.gsm} onChange={(value) => setPaper({ ...paper, gsm: value, presetId: "" })} required />
             <NumberField label="Number of sheets" value={paper.sheets} onChange={(value) => setPaper({ ...paper, sheets: value })} integer required />
-            <NumberField label="Boxes per sheet" value={paper.boxesPerSheet} onChange={(value) => setPaper({ ...paper, boxesPerSheet: value, presetId: "" })} integer required />
+            <NumberField label="Total boxes" value={paper.totalBoxes} onChange={(value) => setPaper({ ...paper, totalBoxes: value })} integer required />
             <Field label="Paper type">
               <select value={paper.paperType} onChange={(event) => setPaper({ ...paper, paperType: event.target.value as PaperType, presetId: "" })} className={controlClass}>
                 {paperTypes.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
@@ -499,7 +498,7 @@ export function ProductionCostingForm({
             <dl className="grid gap-3 text-xs sm:grid-cols-2">
               <ReviewLine label="Quotation" value={quotations.find((quote) => quote._id === quotationId)?.quotationNumber ?? "Not selected"} />
               <ReviewLine label="Paper" value={`${paper.length || "—"} × ${paper.breadth || "—"} in · ${paper.gsm || "—"} GSM`} />
-              <ReviewLine label="Production" value={`${paper.sheets || "—"} sheets · ${paper.boxesPerSheet || "—"} boxes per sheet`} />
+              <ReviewLine label="Production" value={`${paper.sheets || "—"} sheets · ${paper.totalBoxes || "—"} total boxes`} />
               <ReviewLine label="Printing side" value={side === "SINGLE_SIDE" ? "Single side" : "Both sides"} />
               <ReviewLine label="Pricing version" value={options?.configurationVersion ? `v${options.configurationVersion}` : "Not published"} />
             </dl>

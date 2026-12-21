@@ -86,7 +86,6 @@ export async function POST(request: Request) {
           breadth: preset.paperBreadth,
           gsm: preset.gsm,
           paperType: preset.paperType,
-          boxesPerSheet: preset.boxesPerSheet,
         },
       };
     }

@@ -91,8 +91,11 @@ export async function POST(request: Request, { params }: RouteContext) {
     const now = new Date();
     const quantity = Math.max(
       1,
-      Number(snapshot.inputs.paper.numberOfSheets) *
-        Number(snapshot.inputs.paper.boxesPerSheet),
+      Number(
+        snapshot.inputs.paper.totalBoxes ??
+          Number(snapshot.inputs.paper.numberOfSheets) *
+            Number(snapshot.inputs.paper.boxesPerSheet),
+      ),
     );
     quotation.status = status;
     quotation.approvalRequired = approvalRequired;
