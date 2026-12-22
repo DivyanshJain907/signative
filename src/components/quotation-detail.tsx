@@ -48,6 +48,101 @@ const money = (value: string | undefined) =>
         maximumFractionDigits: 2,
       })}`;
 
+type SpecificationRecord = Record<string, unknown>;
+
+function asRecord(value: unknown): SpecificationRecord | undefined {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as SpecificationRecord)
+    : undefined;
+}
+
+function readableEnum(value: unknown, labels: Record<string, string>) {
+  if (typeof value !== "string" || !value) return "Not specified";
+  return labels[value] ?? value.replaceAll("_", " ").toLowerCase().replace(/^./, (letter) => letter.toUpperCase());
+}
+
+function yesNo(value: unknown) {
+  return value === true ? "Yes" : "No";
+}
+
+function SpecLine({ label, value }: { label: string; value: string }) {
+  return <div className="flex justify-between gap-4 border-b border-slate-100 pb-2 last:border-0"><dt className="text-slate-500">{label}</dt><dd className="text-right font-medium text-slate-800">{value}</dd></div>;
+}
+
+function ProductionSpecifications({ specifications }: { specifications: Record<string, unknown> }) {
+  const paper = asRecord(specifications.paper);
+  const printing = asRecord(specifications.printing);
+  const treatment = asRecord(specifications.treatment);
+  const hotFoiling = asRecord(treatment?.hotFoiling);
+  const hybridUv = asRecord(treatment?.hybridUv);
+  const spotUv = asRecord(treatment?.spotUv);
+  const corrosion = asRecord(specifications.corrosion);
+  const dieCutting = asRecord(specifications.dieCutting);
+  const pasting = asRecord(specifications.pasting);
+  const materials = Array.isArray(specifications.pvcPet)
+    ? specifications.pvcPet.map(asRecord).filter((item): item is SpecificationRecord => Boolean(item))
+    : [];
+  const paperTypeLabels: Record<string, string> = {
+    SBS: "SBS", WHITE_BACK_DUPLEX: "White back duplex", GREY_BACK_DUPLEX: "Grey back duplex",
+    ART_PAPER: "Art paper", ART_CARD: "Art card",
+  };
+  const materialLabels: Record<string, string> = {
+    PVC_150_MICRON: "PVC 150 micron", PVC_250_MICRON: "PVC 250 micron",
+    PET_250_MICRON: "PET 250 micron", PET_300_MICRON: "PET 300 micron",
+  };
+  const activeTreatments = [
+    hotFoiling?.required === true && "Hot foiling",
+    hybridUv?.required === true && "Hybrid UV",
+    spotUv?.required === true && "Spot UV",
+    treatment?.varnishRequired === true && "Varnish",
+  ].filter((item): item is string => Boolean(item));
+  const activePasting = [
+    ["Window pasting", pasting?.window, { NONE: "Not required", THREE_TO_FIVE_INCH: "3–5 inch window", SIX_TO_TEN_INCH: "6–10 inch window" }],
+    ["Side pasting", pasting?.side, { NONE: "Not required", AUTOMATIC: "Automatic", MANUAL: "Manual" }],
+    ["Bottom pasting", pasting?.bottom, { NONE: "Not required", FOUR_TO_SEVEN_INCH: "4–7 inch box", EIGHT_TO_TWELVE_INCH: "8–12 inch box" }],
+    ["Side-tape pasting", pasting?.sideTape, { NONE: "Not required", THREE_TO_FIVE_INCH: "3–5 inch joint", SIX_TO_TEN_INCH: "6–10 inch joint" }],
+  ] as const;
+
+  return <div className="mt-4 space-y-5">
+    <div>
+      <h3 className="text-xs font-semibold text-slate-700">Paper and printing</h3>
+      <dl className="mt-3 grid gap-3 text-xs sm:grid-cols-2">
+        <SpecLine label="Paper size" value={paper?.length && paper?.breadth ? `${paper.length} × ${paper.breadth} inches` : "Not specified"} />
+        <SpecLine label="Paper type" value={readableEnum(paper?.paperType, paperTypeLabels)} />
+        <SpecLine label="Paper weight" value={paper?.gsm ? `${paper.gsm} GSM` : "Not specified"} />
+        <SpecLine label="Sheets" value={paper?.numberOfSheets === undefined ? "Not specified" : String(paper.numberOfSheets)} />
+        <SpecLine label="Total boxes" value={paper?.totalBoxes === undefined ? "Not specified" : String(paper.totalBoxes)} />
+        <SpecLine label="Printing" value={readableEnum(printing?.side, { SINGLE_SIDE: "Single side", BOTH_SIDES: "Both sides" })} />
+        <SpecLine label="Lamination" value={Array.isArray(specifications.laminations) && specifications.laminations.length ? specifications.laminations.map((item) => readableEnum(item, { GLOSSY: "Gloss", MATT: "Matt", THERMAL: "Thermal", VELVET: "Velvet", THREE_D_HOLOGRAPHIC: "3D holographic", GOLD_FOIL_MATT: "Gold foil matt", GOLD_FOIL_GLOSSY: "Gold foil gloss" })).join(", ") : "None"} />
+        <SpecLine label="Lamination sides" value={specifications.laminationDoubleSide === true ? "Both sides" : "Single side"} />
+      </dl>
+    </div>
+    <div>
+      <h3 className="text-xs font-semibold text-slate-700">Treatments and finishing</h3>
+      <dl className="mt-3 grid gap-3 text-xs sm:grid-cols-2">
+        <SpecLine label="Selected treatments" value={activeTreatments.length ? activeTreatments.join(", ") : "None"} />
+        {hotFoiling?.required === true && <>
+          <SpecLine label="Foiling area" value={hotFoiling.length && hotFoiling.breadth ? `${hotFoiling.length} × ${hotFoiling.breadth} inches` : "Not specified"} />
+          <SpecLine label="Foiling positive / block" value={`${yesNo(hotFoiling.positiveRequired)} positive · ${yesNo(hotFoiling.blockRequired)} block`} />
+        </>}
+        {hybridUv?.required === true && <SpecLine label="Hybrid UV extras" value={`${yesNo(hybridUv.blanketRequired)} blanket · ${yesNo(hybridUv.plateRequired)} plate`} />}
+        {spotUv?.required === true && <SpecLine label="Spot UV extras" value={`${yesNo(spotUv.positiveRequired)} positive · ${yesNo(spotUv.frameRequired)} frame`} />}
+        <SpecLine label="Corrosion" value={corrosion?.required === true ? readableEnum(corrosion.type, { WHITE: "White", BROWN: "Brown" }) : "Not required"} />
+        <SpecLine label="Die-cutting complexity" value={readableEnum(dieCutting?.complexity, { LESS_TECHNICAL: "Less technical", TECHNICAL: "Technical", MORE_TECHNICAL: "More technical" })} />
+        <SpecLine label="New die" value={dieCutting?.newDieRequired === true ? readableEnum(dieCutting.dieType, { NORMAL: "Normal", HARD: "Hard" }) : "Not required"} />
+        <SpecLine label="Emboss block" value={yesNo(dieCutting?.embossBlockRequired)} />
+      </dl>
+    </div>
+    <div>
+      <h3 className="text-xs font-semibold text-slate-700">Pasting and PVC / PET</h3>
+      <dl className="mt-3 grid gap-3 text-xs sm:grid-cols-2">
+        {activePasting.map(([label, value, labels]) => <SpecLine key={label} label={label} value={readableEnum(value, labels)} />)}
+      </dl>
+      {materials.length ? <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[480px] text-left text-xs"><thead className="text-slate-500"><tr><th className="py-2 pr-3 font-medium">Material</th><th className="py-2 pr-3 font-medium">Size</th><th className="py-2 font-medium">Sides</th></tr></thead><tbody className="divide-y divide-slate-100 text-slate-700">{materials.map((item, index) => <tr key={index}><td className="py-2 pr-3 font-medium">{readableEnum(item.material, materialLabels)}</td><td className="py-2 pr-3">{item.length} × {item.breadth} inches</td><td className="py-2">{item.sides}</td></tr>)}</tbody></table></div> : <p className="mt-3 text-xs text-slate-500">No PVC / PET material selected.</p>}
+    </div>
+  </div>;
+}
+
 export function QuotationDetail({
   id,
   role,
@@ -214,7 +309,7 @@ export function QuotationDetail({
       <section className="rounded-lg border border-slate-200 bg-white p-5">
         <h2 className="text-sm font-semibold text-slate-900">Production specifications</h2>
         {quotation.productionSpecifications ? (
-          <pre className="mt-3 overflow-x-auto rounded-md bg-slate-50 p-4 text-[11px] leading-5 text-slate-700">{JSON.stringify(quotation.productionSpecifications, null, 2)}</pre>
+          <ProductionSpecifications specifications={quotation.productionSpecifications} />
         ) : <p className="mt-2 text-xs text-slate-500">Production specifications have not been added.</p>}
       </section>
 

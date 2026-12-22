@@ -15,6 +15,9 @@ import { CompanySettings } from "@/models/CompanySettings";
 import { Quotation } from "@/models/Quotation";
 
 type RouteContext = { params: Promise<{ id: string }> };
+
+export const runtime = "nodejs";
+
 export async function GET(_request: Request, { params }: RouteContext) {
   try {
     const actor = await requireUser();
@@ -46,7 +49,7 @@ export async function GET(_request: Request, { params }: RouteContext) {
       CompanySettings.findOne({ key: "company" }).lean(),
     ]);
     const product = quotation.productSnapshot ?? {
-      name: quotation.items[0]?.description ?? "Packaging product",
+      name: quotation.items?.[0]?.description ?? "Packaging product",
       description: "",
       dimensions: "",
     };
@@ -61,7 +64,7 @@ export async function GET(_request: Request, { params }: RouteContext) {
     const company = settings;
     const dto: ClientFacingQuotation = {
       quotationNumber: quotation.quotationNumber,
-      quotationDate: quotation.createdAt,
+      quotationDate: quotation.createdAt ?? quotation.updatedAt ?? new Date(),
       validUntil: quotation.validUntil ?? undefined,
       client: quotation.clientSnapshot
         ? {
