@@ -213,18 +213,22 @@ export function QuotationForm({
       <Feedback error={error} success={success} />
 
       <nav className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-9" aria-label="Quotation creation progress">
-        {steps.map((label, index) => (
-          <button
-            key={label}
-            type="button"
-            disabled={index >= 2 && !quotationId}
-            onClick={() => setStep(index)}
-            className={`rounded-md border px-3 py-3 text-left ${step === index ? "border-[#214f66] bg-[#edf3f5] text-[#214f66]" : "border-slate-200 bg-white text-slate-500"} disabled:cursor-not-allowed disabled:opacity-50`}
-          >
-            <span className="block text-[10px] font-semibold uppercase tracking-wide">Step {index + 1}</span>
-            <span className="mt-0.5 block text-xs font-semibold">{label}</span>
-          </button>
-        ))}
+        {steps.map((label, index) => {
+          const completed = index < step;
+          return (
+            <button
+              key={label}
+              type="button"
+              disabled={index >= 2 && !quotationId}
+              onClick={() => setStep(index)}
+              aria-current={step === index ? "step" : undefined}
+              className={`rounded-md border px-3 py-3 text-left ${completed ? "border-emerald-600 bg-emerald-600 text-white" : "border-red-300 bg-red-50 text-red-700"} disabled:cursor-not-allowed disabled:opacity-60`}
+            >
+              <span className="block text-[10px] font-semibold uppercase tracking-wide">Step {index + 1}</span>
+              <span className="mt-0.5 block text-xs font-semibold">{label}</span>
+            </button>
+          );
+        })}
       </nav>
 
       <form onSubmit={submit} className="rounded-lg border border-slate-200 bg-white p-5 sm:p-6">
