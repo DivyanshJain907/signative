@@ -3,10 +3,29 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: {
-    default: "SIGNATIVE | Quotation Management",
-    template: "%s | SIGNATIVE",
+    default: "Signative International | Quotation Workspace",
+    template: "%s | Signative International",
   },
-  description: "Quotation management for SIGNATIVE packaging and printing.",
+  description:
+    "Create, review, and manage packaging production quotations for Signative International.",
+  icons: {
+    icon: "/logo.png",
+    shortcut: "/logo.png",
+    apple: "/logo.png",
+  },
+  openGraph: {
+    title: "Signative International | Quotation Workspace",
+    description:
+      "Create, review, and manage packaging production quotations for Signative International.",
+    images: [{ url: "/logo.png", alt: "Signative Shop logo" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Signative International | Quotation Workspace",
+    description:
+      "Create, review, and manage packaging production quotations for Signative International.",
+    images: ["/logo.png"],
+  },
 };
 
 export default function RootLayout({

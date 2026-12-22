@@ -1,6 +1,7 @@
 "use client";
 
 import { signIn } from "next-auth/react";
+import { ArrowRight } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
 export function LoginForm({ callbackUrl }: { callbackUrl: string }) {
@@ -29,11 +30,11 @@ export function LoginForm({ callbackUrl }: { callbackUrl: string }) {
   }
 
   return (
-    <form onSubmit={submit} className="mt-8 space-y-5">
+    <form onSubmit={submit} className="mt-7 space-y-5">
       <div>
         <label
           htmlFor="username"
-          className="mb-2 block text-xs font-semibold text-slate-700"
+          className="mb-2 block text-xs font-semibold text-[#263b3d]"
         >
           Username
         </label>
@@ -45,14 +46,14 @@ export function LoginForm({ callbackUrl }: { callbackUrl: string }) {
           required
           minLength={3}
           maxLength={32}
-          className="h-11 w-full rounded-md border border-slate-300 bg-white px-3.5 text-sm outline-none transition focus:border-[#527b8d] focus:ring-2 focus:ring-[#527b8d]/15"
+          className="h-12 w-full rounded-lg border border-[#e5dcdd] bg-[#fffdfd] px-3.5 text-sm text-[#271d1f] outline-none transition placeholder:text-slate-400 focus:border-[#c82130] focus:bg-white focus:ring-4 focus:ring-[#c82130]/10"
           placeholder="Your username"
         />
       </div>
       <div>
         <label
           htmlFor="password"
-          className="mb-2 block text-xs font-semibold text-slate-700"
+          className="mb-2 block text-xs font-semibold text-[#263b3d]"
         >
           Password
         </label>
@@ -62,7 +63,7 @@ export function LoginForm({ callbackUrl }: { callbackUrl: string }) {
           type="password"
           autoComplete="current-password"
           required
-          className="h-11 w-full rounded-md border border-slate-300 bg-white px-3.5 text-sm outline-none transition focus:border-[#527b8d] focus:ring-2 focus:ring-[#527b8d]/15"
+          className="h-12 w-full rounded-lg border border-[#e5dcdd] bg-[#fffdfd] px-3.5 text-sm text-[#271d1f] outline-none transition placeholder:text-slate-400 focus:border-[#c82130] focus:bg-white focus:ring-4 focus:ring-[#c82130]/10"
           placeholder="Enter your password"
         />
       </div>
@@ -74,9 +75,9 @@ export function LoginForm({ callbackUrl }: { callbackUrl: string }) {
       <button
         type="submit"
         disabled={pending}
-        className="flex h-11 w-full items-center justify-center rounded-md bg-[#214f66] px-4 text-sm font-semibold text-white transition hover:bg-[#193f52] disabled:cursor-not-allowed disabled:opacity-60"
+        className="flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#c82130] px-4 text-sm font-semibold text-white shadow-sm shadow-[#c82130]/20 transition hover:bg-[#a91c29] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#c82130]/20 disabled:cursor-not-allowed disabled:opacity-60"
       >
-        {pending ? "Signing in..." : "Sign in"}
+        {pending ? "Signing in..." : <>Sign in <ArrowRight size={16} aria-hidden="true" /></>}
       </button>
     </form>
   );
