@@ -1,5 +1,16 @@
 import Decimal from "decimal.js";
+import * as PDFKitModule from "pdfkit";
 import PDFDocument from "pdfkit";
+import Helvetica from "pdfkit/standard-fonts/Helvetica";
+import HelveticaBold from "pdfkit/standard-fonts/HelveticaBold";
+
+const registerStdFonts = (
+  PDFKitModule as unknown as {
+    registerStdFonts: (...fontData: unknown[]) => void;
+  }
+).registerStdFonts;
+
+registerStdFonts(Helvetica, HelveticaBold);
 
 export type ClientFacingQuotation = {
   quotationNumber: string;
