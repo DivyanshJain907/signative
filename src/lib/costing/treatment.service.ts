@@ -10,7 +10,7 @@ function spotUvRateForPaperSize(
   rates: Record<string, number>,
 ) {
   const dimensions = [length, breadth].sort((a, b) => a - b);
-  const sizePattern = /(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)/g;
+  const sizePattern = /(\d+(?:\.\d+)?)\s*[xX×*]\s*(\d+(?:\.\d+)?)/g;
 
   for (const [rule, rate] of Object.entries(rates)) {
     const bounds = [...rule.matchAll(sizePattern)].map((match) =>
@@ -166,7 +166,7 @@ export function calculateTreatments(
       pricing.treatment.hybridUv.ratePerSquareInch,
       "Hybrid UV",
     );
-    const rawProcessing = paperArea.mul(rate).mul(sheets);
+    const rawProcessing = paperArea.mul(rate).mul(sheets).div(100);
     const processing = applyMinimum(
       rawProcessing,
       pricing.treatment.hybridUv.minimumProcessingCharge,
