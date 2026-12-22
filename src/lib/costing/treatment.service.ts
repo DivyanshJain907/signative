@@ -10,12 +10,15 @@ function spotUvRateForPaperSize(
   rates: Record<string, number>,
 ) {
   const dimensions = [length, breadth].sort((a, b) => a - b);
-  const sizePattern = /(\d+(?:\.\d+)?)\s*[xX×*]\s*(\d+(?:\.\d+)?)/g;
-
-  for (const [rule, rate] of Object.entries(rates)) {
-    const bounds = [...rule.matchAll(sizePattern)].map((match) =>
+  const parseSizes = (rule: string) => {
+    const sizePattern = /(\d+(?:\.\d+)?)\s*[xX×*]\s*(\d+(?:\.\d+)?)/g;
+    return [...rule.matchAll(sizePattern)].map((match) =>
       [Number(match[1]), Number(match[2])].sort((a, b) => a - b),
     );
+  };
+
+  for (const [rule, rate] of Object.entries(rates)) {
+    const bounds = parseSizes(rule);
     if (bounds.length === 0) continue;
 
     if (bounds.length === 1 && rule.toLowerCase().includes("above")) {
@@ -42,6 +45,41 @@ function spotUvRateForPaperSize(
     if (bounds.length === 1 && dimensions[0] === bounds[0][0] && dimensions[1] === bounds[0][1]) {
       return rate;
     }
+  }
+
+  // Existing active configurations may still store the original exact-size
+  // keys. Apply the approved size bands using those saved rates until an
+  // administrator edits and resaves them with explicit range labels.
+  const savedRateForSize = (size: readonly [number, number]) => {
+    for (const [rule, rate] of Object.entries(rates)) {
+      const sizes = parseSizes(rule);
+      if (
+        sizes.length === 1 &&
+        sizes[0][0] === size[0] &&
+        sizes[0][1] === size[1]
+      ) {
+        return rate;
+      }
+    }
+    return undefined;
+  };
+  const legacyBands: Array<{
+    minimum: readonly [number, number];
+    maximum?: readonly [number, number];
+    rateSize: readonly [number, number];
+  }> = [
+    { minimum: [13, 19], maximum: [18.5, 25.5], rateSize: [13, 19] },
+    { minimum: [19, 26], maximum: [21.5, 27.5], rateSize: [19, 26] },
+    { minimum: [22, 28], rateSize: [22, 28] },
+  ];
+  for (const band of legacyBands) {
+    const matches = band.maximum
+      ? dimensions[0] >= band.minimum[0] &&
+        dimensions[1] >= band.minimum[1] &&
+        dimensions[0] <= band.maximum[0] &&
+        dimensions[1] <= band.maximum[1]
+      : dimensions[0] >= band.minimum[0] && dimensions[1] >= band.minimum[1];
+    if (matches) return savedRateForSize(band.rateSize);
   }
 
   return undefined;
