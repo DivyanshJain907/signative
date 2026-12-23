@@ -38,6 +38,7 @@ export async function GET(_request: Request, { params }: RouteContext) {
       quotationNumber: quotation.quotationNumber,
       client: quotation.clientSnapshot,
       product: quotation.productSnapshot,
+      salesPersonName: quotation.salesPersonName,
       productionSpecifications: quotation.productionSpecifications,
       status: quotation.status,
       statusHistory: quotation.statusHistory,

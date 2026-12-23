@@ -7,6 +7,7 @@ const companySettingsSchema = new Schema(
     email: { type: String, default: "" },
     phone: { type: String, default: "" },
     address: { type: String, default: "" },
+    salesPersons: { type: [{ type: String, trim: true, maxlength: 150 }], default: [] },
     quotationPrefix: { type: String, required: true, default: "SGN" },
     quotationValidityDays: { type: Number, min: 1, max: 365, default: 30 },
     paymentTerms: { type: String, maxlength: 1000, default: "" },

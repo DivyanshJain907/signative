@@ -75,6 +75,7 @@ const quotationSchema = new Schema(
   {
     quotationNumber: { type: String, required: true, unique: true },
     client: { type: Schema.Types.ObjectId, ref: "Client", required: true },
+    salesPersonName: { type: String, trim: true, maxlength: 150 },
     clientSnapshot: { type: clientSnapshotSchema },
     product: { type: Schema.Types.ObjectId, ref: "Product" },
     productSnapshot: { type: productSnapshotSchema },

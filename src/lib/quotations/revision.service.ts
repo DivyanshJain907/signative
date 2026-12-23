@@ -11,6 +11,7 @@ type QuotationCopySource = Pick<
   | "clientSnapshot"
   | "product"
   | "productSnapshot"
+  | "salesPersonName"
   | "productionSpecifications"
   | "costingSnapshot"
   | "sellingPriceSnapshot"
@@ -58,6 +59,7 @@ export async function createQuotationCopy(
                 clientSnapshot: source.clientSnapshot,
                 product: source.product,
                 productSnapshot: source.productSnapshot,
+                salesPersonName: source.salesPersonName,
                 productionSpecifications: source.productionSpecifications,
                 costingSnapshot: source.costingSnapshot,
                 sellingPriceSnapshot: source.sellingPriceSnapshot,
@@ -81,6 +83,7 @@ export async function createQuotationCopy(
             clientSnapshot: source.clientSnapshot,
             product: source.product,
             productSnapshot: source.productSnapshot,
+            salesPersonName: source.salesPersonName,
             productionSpecifications: source.productionSpecifications,
             status: "DRAFT",
             approvalRequired,

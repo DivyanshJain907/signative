@@ -12,6 +12,7 @@ import { Client } from "@/models/Client";
 import { Product } from "@/models/Product";
 import { Quotation } from "@/models/Quotation";
 import { PricingConfigurationModel } from "@/models/pricing/PricingConfiguration";
+import { CompanySettings } from "@/models/CompanySettings";
 
 const quotationStatuses = [
   "DRAFT",
@@ -102,7 +103,7 @@ export async function GET(request: Request) {
     const [records, total] = await Promise.all([
       listQuery
         .select(
-          "quotationNumber client clientSnapshot productSnapshot status createdBy updatedBy createdAt updatedAt notes finalSellingPrice grandTotal items sellingPriceSnapshot approvalRequired validUntil revision",
+          "quotationNumber client clientSnapshot productSnapshot salesPersonName status createdBy updatedBy createdAt updatedAt notes finalSellingPrice grandTotal items sellingPriceSnapshot approvalRequired validUntil revision",
         )
         .populate("client", "name companyName")
         .populate("createdBy", "name")
@@ -119,6 +120,7 @@ export async function GET(request: Request) {
         quotationNumber: record.quotationNumber,
         client: record.clientSnapshot ?? record.client,
         product: record.productSnapshot,
+        salesPersonName: record.salesPersonName,
         status: record.status,
         createdBy: record.createdBy,
         createdAt: record.createdAt,
@@ -168,6 +170,10 @@ export async function POST(request: Request) {
     }
 
     await connectToDatabase();
+    const companySettings = await CompanySettings.findOne({ key: "company" }).select("salesPersons").lean();
+    if (!(companySettings?.salesPersons ?? []).includes(parsed.data.salesPersonName)) {
+      return NextResponse.json({ error: "Select a salesperson configured by an administrator." }, { status: 400 });
+    }
     const clientFilter =
       actor.role === "ADMIN"
         ? { _id: parsed.data.clientId, active: true }
@@ -230,6 +236,7 @@ export async function POST(request: Request) {
         [
           {
             quotationNumber,
+            salesPersonName: parsed.data.salesPersonName,
             client: client._id,
             clientSnapshot: {
               name: client.name,
@@ -291,6 +298,7 @@ export async function POST(request: Request) {
           quotationNumber: quotation.quotationNumber,
           client: quotation.clientSnapshot,
           product: quotation.productSnapshot,
+          salesPersonName: quotation.salesPersonName,
           status: quotation.status,
           createdAt: quotation.createdAt,
         },

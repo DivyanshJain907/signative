@@ -9,6 +9,7 @@ type QuotationDetailRecord = {
   quotationNumber: string;
   client?: { name?: string; companyName?: string; email?: string; phone?: string; address?: string };
   product?: { name?: string; description?: string; dimensions?: string };
+  salesPersonName?: string;
   productionSpecifications?: Record<string, unknown>;
   status: string;
   statusHistory?: Array<{ status: string; action: string; reason?: string; at: string }>;
@@ -287,6 +288,7 @@ export function QuotationDetail({
           <h2 className="text-sm font-semibold text-slate-900">Client</h2>
           <dl className="mt-4 grid gap-3 text-xs">
             <DetailLine label="Name" value={quotation.client?.name} />
+            <DetailLine label="Salesperson" value={quotation.salesPersonName} />
             <DetailLine label="Company" value={quotation.client?.companyName} />
             <DetailLine label="Phone" value={quotation.client?.phone} />
             <DetailLine label="Email" value={quotation.client?.email} />

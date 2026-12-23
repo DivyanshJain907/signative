@@ -6,6 +6,7 @@ import { writeAuditLog } from "@/lib/audit";
 import { calculateJobCost } from "@/lib/costing/final-cost.service";
 import { CostingRuleError } from "@/lib/costing/errors";
 import { configuredMoney } from "@/lib/costing/decimal";
+import { normalizeCostingDimensions } from "@/lib/costing/normalize-dimensions";
 import { connectToDatabase } from "@/lib/db";
 import { costingInputSchema, pricingConfigurationSchema } from "@/lib/costing/schemas";
 import { CostingSnapshotModel } from "@/models/costing/CostingSnapshot";
@@ -71,7 +72,7 @@ export async function POST(request: Request) {
       );
     }
     const pricing = configResult.data;
-    let input = parsedInput.data;
+    let input = normalizeCostingDimensions(parsedInput.data);
 
     if (input.paper.presetId) {
       const preset = pricing.paper.presets.find(
@@ -126,7 +127,7 @@ export async function POST(request: Request) {
       employee: actor.id,
       pricingConfiguration: activePricing._id,
       pricingVersion: activePricing.version,
-      inputs: input,
+      inputs: parsedInput.data,
       moduleCosts: Object.fromEntries(
         Object.entries(result.moduleCosts).map(([name, amount]) => [
           name,
@@ -143,7 +144,7 @@ export async function POST(request: Request) {
       {
         $set: {
           costingSnapshot: snapshot._id,
-          productionSpecifications: input,
+          productionSpecifications: parsedInput.data,
           updatedBy: actor.id,
         },
       },

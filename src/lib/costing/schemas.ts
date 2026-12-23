@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DIMENSION_UNITS } from "@/lib/dimension-units";
 
 const nonNegative = z.number().finite().nonnegative();
 const positive = z.number().finite().positive();
@@ -181,6 +182,7 @@ const optionalDimension = z.object({
 export const costingInputSchema = z
   .object({
     quotationId: z.string().min(1),
+    dimensionUnit: z.enum(DIMENSION_UNITS).default("INCHES"),
     paper: z.object({
       presetId: z.string().trim().min(1).max(64).optional(),
       length: positive,

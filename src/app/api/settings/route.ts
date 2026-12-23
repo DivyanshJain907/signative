@@ -11,7 +11,7 @@ export async function GET() {
     await requireUser("ADMIN");
     await connectToDatabase();
     const settings = await CompanySettings.findOne({ key: "company" })
-      .select("companyName email phone address quotationPrefix quotationValidityDays paymentTerms deliveryTerms quotationConditions authorizedSignatory taxEnabled taxLabel taxRatePercent")
+      .select("companyName email phone address salesPersons quotationPrefix quotationValidityDays paymentTerms deliveryTerms quotationConditions authorizedSignatory taxEnabled taxLabel taxRatePercent")
       .lean();
     return NextResponse.json({
       settings: settings ?? {
@@ -19,6 +19,7 @@ export async function GET() {
         email: "",
         phone: "",
         address: "",
+        salesPersons: [],
         quotationPrefix: "SGN",
         quotationValidityDays: 30,
         paymentTerms: "",

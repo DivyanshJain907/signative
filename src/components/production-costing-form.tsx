@@ -2,11 +2,18 @@
 
 import { AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Feedback } from "@/components/employee-manager";
+import {
+  convertDimensionForDisplay,
+  DIMENSION_UNIT_OPTIONS,
+  dimensionUnitShortLabel,
+  type DimensionUnit,
+} from "@/lib/dimension-units";
 
 type QuotationOption = { _id: string; quotationNumber: string; status: string };
 type SavedProductionSpecifications = {
+  dimensionUnit?: DimensionUnit;
   paper?: {
     presetId?: string;
     length?: number;
@@ -116,12 +123,14 @@ const initialPaper: PaperForm = {
 export function ProductionCostingForm({
   role = "EMPLOYEE",
   initialQuotationId = "",
+  initialDimensionUnit = "INCHES",
   embedded = false,
   controlledStep,
   onStepChange,
 }: {
   role?: "ADMIN" | "EMPLOYEE";
   initialQuotationId?: string;
+  initialDimensionUnit?: DimensionUnit;
   embedded?: boolean;
   controlledStep?: number;
   onStepChange?: (step: number) => void;
@@ -135,6 +144,8 @@ export function ProductionCostingForm({
   const [options, setOptions] = useState<Options | null>(null);
   const [quotations, setQuotations] = useState<QuotationOption[]>([]);
   const [quotationId, setQuotationId] = useState(initialQuotationId);
+  const [dimensionUnit, setDimensionUnit] = useState<DimensionUnit>(initialDimensionUnit);
+  const previousInitialDimensionUnit = useRef(initialDimensionUnit);
   const [paper, setPaper] = useState(initialPaper);
   const [side, setSide] = useState<"SINGLE_SIDE" | "BOTH_SIDES">("SINGLE_SIDE");
   const [laminations, setLaminations] = useState<string[]>([]);
@@ -163,6 +174,29 @@ export function ProductionCostingForm({
   const [finalizing, setFinalizing] = useState(false);
   const [finalizedStatus, setFinalizedStatus] = useState("");
   const [finalSellingPrice, setFinalSellingPrice] = useState("");
+
+  useEffect(() => {
+    const previousUnit = previousInitialDimensionUnit.current;
+    previousInitialDimensionUnit.current = initialDimensionUnit;
+    if (!embedded || previousUnit === initialDimensionUnit) return;
+
+    setPaper((current) => ({
+      ...current,
+      length: convertDimensionForDisplay(current.length, previousUnit, initialDimensionUnit),
+      breadth: convertDimensionForDisplay(current.breadth, previousUnit, initialDimensionUnit),
+    }));
+    setHotFoiling((current) => ({
+      ...current,
+      length: convertDimensionForDisplay(current.length, previousUnit, initialDimensionUnit),
+      breadth: convertDimensionForDisplay(current.breadth, previousUnit, initialDimensionUnit),
+    }));
+    setPvcPet((current) => current.map((material) => ({
+      ...material,
+      length: convertDimensionForDisplay(material.length, previousUnit, initialDimensionUnit),
+      breadth: convertDimensionForDisplay(material.breadth, previousUnit, initialDimensionUnit),
+    })));
+    setDimensionUnit(initialDimensionUnit);
+  }, [embedded, initialDimensionUnit]);
 
   useEffect(() => {
     const requestedQuote =
@@ -218,6 +252,7 @@ export function ProductionCostingForm({
       .then((specifications) => {
         if (!active) return;
         if (!specifications) {
+          setDimensionUnit(previousInitialDimensionUnit.current);
           setPaper(initialPaper);
           setSide("SINGLE_SIDE");
           setLaminations([]);
@@ -234,6 +269,7 @@ export function ProductionCostingForm({
           setPvcPet([{ material: "PVC_150_MICRON", length: "", breadth: "", sides: "1" }]);
           return;
         }
+        setDimensionUnit(specifications.dimensionUnit ?? "INCHES");
         const savedPaper = specifications.paper;
         if (savedPaper) {
           const totalBoxes = savedPaper.totalBoxes ??
@@ -352,14 +388,34 @@ export function ProductionCostingForm({
   ];
   const currentStepMissing = missingByStep[step] ?? missingFields;
 
+  function changeDimensionUnit(nextUnit: DimensionUnit) {
+    if (nextUnit === dimensionUnit) return;
+    setPaper((current) => ({
+      ...current,
+      length: convertDimensionForDisplay(current.length, dimensionUnit, nextUnit),
+      breadth: convertDimensionForDisplay(current.breadth, dimensionUnit, nextUnit),
+    }));
+    setHotFoiling((current) => ({
+      ...current,
+      length: convertDimensionForDisplay(current.length, dimensionUnit, nextUnit),
+      breadth: convertDimensionForDisplay(current.breadth, dimensionUnit, nextUnit),
+    }));
+    setPvcPet((current) => current.map((material) => ({
+      ...material,
+      length: convertDimensionForDisplay(material.length, dimensionUnit, nextUnit),
+      breadth: convertDimensionForDisplay(material.breadth, dimensionUnit, nextUnit),
+    })));
+    setDimensionUnit(nextUnit);
+  }
+
   function applyPreset(id: string) {
     const preset = options?.presets.find((item) => item.id === id);
     setPaper(
       preset
         ? {
             presetId: id,
-            length: String(preset.paperLength),
-            breadth: String(preset.paperBreadth),
+            length: convertDimensionForDisplay(String(preset.paperLength), "INCHES", dimensionUnit),
+            breadth: convertDimensionForDisplay(String(preset.paperBreadth), "INCHES", dimensionUnit),
             gsm: String(preset.gsm),
             sheets: paper.sheets,
             totalBoxes: paper.totalBoxes,
@@ -376,6 +432,7 @@ export function ProductionCostingForm({
     setAdminCostingResult(null);
     const payload = {
       quotationId,
+      dimensionUnit,
       paper: {
         ...(paper.presetId ? { presetId: paper.presetId } : {}),
         length: Number(paper.length),
@@ -560,16 +617,21 @@ export function ProductionCostingForm({
       )}
 
       {step === 0 && (
-        <Panel title="Paper configuration" detail="Paper weight is calculated from the paper specifications. Enter total boxes directly for pasting and PVC/PET costing.">
+        <Panel title="Paper configuration" detail={`All dimensions are entered in ${dimensionUnitShortLabel(dimensionUnit)} and converted to inches before costing. Admin pricing rates and presets remain inch based. Enter total boxes directly for pasting and PVC/PET costing.`}>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {!embedded && <Field label="Dimension unit">
+              <select value={dimensionUnit} onChange={(event) => changeDimensionUnit(event.target.value as DimensionUnit)} className={controlClass}>
+                {DIMENSION_UNIT_OPTIONS.map((unit) => <option key={unit.value} value={unit.value}>{unit.label}</option>)}
+              </select>
+            </Field>}
             <Field label="Product preset">
               <select value={paper.presetId} onChange={(event) => applyPreset(event.target.value)} className={controlClass}>
                 <option value="">Manual configuration</option>
                 {options?.presets.map((preset) => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
               </select>
             </Field>
-            <NumberField label="Paper length (inches)" value={paper.length} onChange={(value) => setPaper({ ...paper, length: value, presetId: "" })} required />
-            <NumberField label="Paper breadth (inches)" value={paper.breadth} onChange={(value) => setPaper({ ...paper, breadth: value, presetId: "" })} required />
+            <NumberField label={`Paper length (${dimensionUnitShortLabel(dimensionUnit)})`} value={paper.length} onChange={(value) => setPaper({ ...paper, length: value, presetId: "" })} required />
+            <NumberField label={`Paper breadth (${dimensionUnitShortLabel(dimensionUnit)})`} value={paper.breadth} onChange={(value) => setPaper({ ...paper, breadth: value, presetId: "" })} required />
             <NumberField label="GSM" value={paper.gsm} onChange={(value) => setPaper({ ...paper, gsm: value, presetId: "" })} required />
             <NumberField label="Number of sheets" value={paper.sheets} onChange={(value) => setPaper({ ...paper, sheets: value })} integer required />
             <NumberField label="Total boxes" value={paper.totalBoxes} onChange={(value) => setPaper({ ...paper, totalBoxes: value })} integer required />
@@ -594,10 +656,10 @@ export function ProductionCostingForm({
       )}
 
       {step === 2 && (
-        <Panel title="Lamination" detail="Select all lamination types configured by the administrator, then choose whether to apply them to both sides.">
+        <Panel title="Lamination" detail="Choose one lamination type configured by the administrator, then choose whether to apply it to both sides.">
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {laminationOptions.map(([value, label]) => (
-              <Check key={value} label={label} checked={laminations.includes(value)} onChange={(checked) => setLaminations(checked ? [...laminations, value] : laminations.filter((item) => item !== value))} />
+              <Check key={value} label={label} checked={laminations.includes(value)} disabled={laminations.length > 0 && !laminations.includes(value)} onChange={(checked) => setLaminations(checked ? [value] : laminations.filter((item) => item !== value))} />
             ))}
           </div>
           <div className="mt-4 border-t border-slate-100 pt-3">
@@ -612,8 +674,8 @@ export function ProductionCostingForm({
             <div className="space-y-5">
               <ConditionalSection title="Hot foiling" checked={hotFoiling.required} onChange={(required) => setHotFoiling({ ...hotFoiling, required })}>
                 {hotFoiling.required && <div className="grid gap-4 sm:grid-cols-2">
-                  <NumberField label="Foiling length (inches)" value={hotFoiling.length} onChange={(length) => setHotFoiling({ ...hotFoiling, length })} required />
-                  <NumberField label="Foiling breadth (inches)" value={hotFoiling.breadth} onChange={(breadth) => setHotFoiling({ ...hotFoiling, breadth })} required />
+                  <NumberField label={`Foiling length (${dimensionUnitShortLabel(dimensionUnit)})`} value={hotFoiling.length} onChange={(length) => setHotFoiling({ ...hotFoiling, length })} required />
+                  <NumberField label={`Foiling breadth (${dimensionUnitShortLabel(dimensionUnit)})`} value={hotFoiling.breadth} onChange={(breadth) => setHotFoiling({ ...hotFoiling, breadth })} required />
                   <Check label="Positive required" checked={hotFoiling.positiveRequired} onChange={(positiveRequired) => setHotFoiling({ ...hotFoiling, positiveRequired })} />
                   <Check label="Block required" checked={hotFoiling.blockRequired} onChange={(blockRequired) => setHotFoiling({ ...hotFoiling, blockRequired })} />
                 </div>}
@@ -674,7 +736,7 @@ export function ProductionCostingForm({
 
       {step === 5 && (
         <div className="space-y-4">
-          <Panel title="Pasting" detail="Rates are applied to total boxes. Window pasting is multiplied by the total PVC/PET side count when materials are selected.">
+          <Panel title="Pasting" detail="Rates are applied to total boxes. Window pasting is multiplied by the total PVC/PET side count when materials are selected. The fixed box and window size options are labeled in inches.">
           <div className="grid gap-4 sm:grid-cols-2">
             <EnumSelect label="1. Window pasting" value={pasting.window} options={[["NONE", "Not required"], ["THREE_TO_FIVE_INCH", "3–5 inch window"], ["SIX_TO_TEN_INCH", "6–10 inch window"]]} onChange={(window) => setPasting({ ...pasting, window })} />
             <EnumSelect label="2. Side pasting" value={pasting.side} options={[["NONE", "Not required"], ["AUTOMATIC", "Automatic"], ["MANUAL", "Manual"]]} onChange={(side) => setPasting({ ...pasting, side })} />
@@ -682,13 +744,13 @@ export function ProductionCostingForm({
             <EnumSelect label="Optional side-tape pasting" value={pasting.sideTape} options={[["NONE", "Not required"], ["THREE_TO_FIVE_INCH", "3–5 inch joint"], ["SIX_TO_TEN_INCH", "6–10 inch joint"]]} onChange={(sideTape) => setPasting({ ...pasting, sideTape })} />
           </div>
           </Panel>
-          <Panel title="PVC / PET materials" detail="Enter each material's length, breadth, and side count. Per-box cost is length × breadth × selected rate × sides, then multiplied by total boxes.">
+          <Panel title="PVC / PET materials" detail={`Enter each material's length, breadth, and side count in ${dimensionUnitShortLabel(dimensionUnit)}. Dimensions are converted to inches before applying the administrator's per-square-inch rate.`}>
             <div className="space-y-3">
               {pvcPet.map((item, index) => (
                 <div key={index} className="grid gap-3 rounded-md border border-slate-100 bg-slate-50 p-3 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr_auto] lg:items-end">
                   <EnumSelect label="Material" value={item.material} options={[["PVC_150_MICRON", "PVC 150 Micron"], ["PVC_250_MICRON", "PVC 250 Micron"], ["PET_250_MICRON", "PET 250 Micron"], ["PET_300_MICRON", "PET 300 Micron"]]} onChange={(material) => updatePvc(index, { material: material as PvcEntry["material"] })} />
-                  <NumberField label="Length (inches)" value={item.length} onChange={(length) => updatePvc(index, { length })} required />
-                  <NumberField label="Breadth (inches)" value={item.breadth} onChange={(breadth) => updatePvc(index, { breadth })} required />
+                  <NumberField label={`Length (${dimensionUnitShortLabel(dimensionUnit)})`} value={item.length} onChange={(length) => updatePvc(index, { length })} required />
+                  <NumberField label={`Breadth (${dimensionUnitShortLabel(dimensionUnit)})`} value={item.breadth} onChange={(breadth) => updatePvc(index, { breadth })} required />
                   <NumberField label="Number of sides" value={item.sides} onChange={(sides) => updatePvc(index, { sides })} required integer />
                   <button type="button" aria-label={`Remove material ${index + 1}`} onClick={() => setPvcPet((items) => items.filter((_, itemIndex) => itemIndex !== index))} className="grid size-9 place-items-center rounded-md text-slate-500 hover:bg-red-50 hover:text-red-600"><Trash2 size={15} /></button>
                 </div>
@@ -781,7 +843,7 @@ export function ProductionCostingForm({
           <div>
             <p className="text-sm font-semibold text-emerald-900">{savedQuote.quotationNumber} · {finalizedStatus.replaceAll("_", " ")}</p>
               {finalSellingPrice && <p className="mt-1 text-xs font-medium text-emerald-900">Final selling price: {formatSellingPrice(finalSellingPrice)}</p>}
-              {finalSellingPrice && Number(paper.totalBoxes) > 0 && <p className="mt-1 text-xs font-medium text-emerald-900">Price per box: {formatSellingPrice((Number(finalSellingPrice) / Number(paper.totalBoxes)).toFixed(2))}</p>}
+              {finalSellingPrice && Number(paper.totalBoxes) > 0 && <p className="mt-1 text-xs font-medium text-emerald-900">Unit selling price ({Number(paper.totalBoxes).toLocaleString("en-IN")} boxes): {formatSellingPrice((Number(finalSellingPrice) / Number(paper.totalBoxes)).toFixed(2))} per box</p>}
             <p className="mt-1 text-xs text-emerald-800">Internal costing remains available only to administrators.</p>
           </div>
           <div className="flex gap-2">
@@ -820,9 +882,9 @@ function NumberField({ label, value, onChange, required = false, integer = false
   </Field>;
 }
 
-function Check({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
+function Check({ label, checked, onChange, disabled = false }: { label: string; checked: boolean; onChange: (checked: boolean) => void; disabled?: boolean }) {
   return <label className="flex min-h-9 items-center gap-2.5 text-xs text-slate-700">
-    <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} className="size-4 rounded border-slate-300 accent-[#214f66]" />
+    <input type="checkbox" checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} className="size-4 rounded border-slate-300 accent-[#214f66] disabled:cursor-not-allowed disabled:opacity-40" />
     {label}
   </label>;
 }

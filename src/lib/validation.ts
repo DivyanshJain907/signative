@@ -70,6 +70,8 @@ export const settingsSchema = z.object({
   email: z.string().trim().email().max(254).or(z.literal("")),
   phone: z.string().trim().max(40),
   address: z.string().trim().max(500),
+  salesPersons: z.array(z.string().trim().min(1).max(150)).max(100).default([])
+    .refine((names) => new Set(names.map((name) => name.toLocaleLowerCase())).size === names.length, "Salesperson names must be unique."),
   quotationPrefix: z.string().trim().min(1).max(10).regex(/^[A-Z0-9-]+$/),
   quotationValidityDays: z.number().int().min(1).max(365).default(30),
   paymentTerms: z.string().trim().max(1000).default(""),

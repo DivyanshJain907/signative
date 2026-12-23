@@ -5,6 +5,12 @@ import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { Feedback } from "@/components/employee-manager";
 import { ProductionCostingForm } from "@/components/production-costing-form";
+import {
+  convertDimensionForDisplay,
+  DIMENSION_UNIT_OPTIONS,
+  dimensionUnitShortLabel,
+  type DimensionUnit,
+} from "@/lib/dimension-units";
 
 type ClientOption = {
   _id: string;
@@ -16,6 +22,7 @@ type ClientOption = {
 };
 type ProductOption = { _id: string; name: string; description?: string };
 type DraftForm = {
+  salesPersonName: string;
   clientId: string;
   newClient: boolean;
   clientName: string;
@@ -26,11 +33,17 @@ type DraftForm = {
   productId: string;
   productName: string;
   productDescription: string;
+  dimensionUnit: DimensionUnit;
+  dimensionType: "2D" | "3D";
+  productLength: string;
+  productBreadth: string;
+  productHeight: string;
   productDimensions: string;
   notes: string;
 };
 
 const initialForm: DraftForm = {
+  salesPersonName: "",
   clientId: "",
   newClient: false,
   clientName: "",
@@ -41,9 +54,45 @@ const initialForm: DraftForm = {
   productId: "",
   productName: "",
   productDescription: "",
+  dimensionUnit: "INCHES",
+  dimensionType: "2D",
+  productLength: "",
+  productBreadth: "",
+  productHeight: "",
   productDimensions: "",
   notes: "",
 };
+
+function dimensionsFromText(value: string) {
+  const parts = value.match(/\d+(?:\.\d+)?/g) ?? [];
+  if (parts.length < 2) return {};
+  const suffix = value.toLowerCase();
+  const dimensionUnit: DimensionUnit = /\bmm\b|millimet/.test(suffix)
+    ? "MILLIMETERS"
+    : /\bcm\b|centimet/.test(suffix)
+      ? "CENTIMETERS"
+      : "INCHES";
+  return {
+    dimensionUnit,
+    dimensionType: (parts.length >= 3 ? "3D" : "2D") as "2D" | "3D",
+    productLength: parts[0] ?? "",
+    productBreadth: parts[1] ?? "",
+    productHeight: parts[2] ?? "",
+  };
+}
+
+function formattedDimensions(form: DraftForm) {
+  const { productLength, productBreadth, productHeight, dimensionType } = form;
+  if (!productLength.trim() && !productBreadth.trim() && !productHeight.trim()) {
+    return form.productDimensions;
+  }
+  if (!productLength.trim() || !productBreadth.trim()) return "";
+  if (dimensionType === "3D" && !productHeight.trim()) return "";
+  return dimensionType === "3D"
+    ? `${productLength.trim()} × ${productBreadth.trim()} × ${productHeight.trim()} ${dimensionUnitShortLabel(form.dimensionUnit)}`
+    : `${productLength.trim()} × ${productBreadth.trim()} ${dimensionUnitShortLabel(form.dimensionUnit)}`;
+}
+
 const draftStorageKey = "signative:quotation-draft:v1";
 const steps = ["Client", "Product", "Paper", "Printing", "Lamination", "Treatment", "Die cutting", "Pasting", "Final cost"];
 const inputClass =
@@ -59,6 +108,7 @@ export function QuotationForm({
   const [quotationId, setQuotationId] = useState("");
   const [clients, setClients] = useState<ClientOption[]>([]);
   const [products, setProducts] = useState<ProductOption[]>([]);
+  const [salesPersons, setSalesPersons] = useState<string[]>([]);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [loading, setLoading] = useState(true);
@@ -68,8 +118,13 @@ export function QuotationForm({
     try {
       const saved = localStorage.getItem(draftStorageKey);
       if (saved) {
-        Promise.resolve(JSON.parse(saved) as DraftForm).then((value) => {
-          setForm({ ...initialForm, ...value });
+        const value = JSON.parse(saved) as Partial<DraftForm>;
+        setForm({
+          ...initialForm,
+          ...value,
+          ...(value.productLength || value.productBreadth
+            ? {}
+            : dimensionsFromText(value.productDimensions ?? "")),
         });
       }
     } catch (reason) {
@@ -79,20 +134,24 @@ export function QuotationForm({
     Promise.all([
       fetch("/api/clients", { cache: "no-store" }),
       fetch("/api/products", { cache: "no-store" }),
+      fetch("/api/quotations/salespeople", { cache: "no-store" }),
     ])
-      .then(async ([clientResponse, productResponse]) => {
-        const [clientBody, productBody] = await Promise.all([
+      .then(async ([clientResponse, productResponse, salesPeopleResponse]) => {
+        const [clientBody, productBody, salesPeopleBody] = await Promise.all([
           clientResponse.json(),
           productResponse.json(),
+          salesPeopleResponse.json(),
         ]);
         if (!clientResponse.ok) throw new Error(clientBody.error ?? "Clients could not be loaded.");
         if (!productResponse.ok) throw new Error(productBody.error ?? "Products could not be loaded.");
-        return { clients: clientBody.clients, products: productBody.products };
+        if (!salesPeopleResponse.ok) throw new Error(salesPeopleBody.error ?? "Salespeople could not be loaded.");
+        return { clients: clientBody.clients, products: productBody.products, salesPersons: salesPeopleBody.salesPersons as string[] };
       })
       .then(async (result) => {
         if (!active) return;
         setClients(result.clients);
         setProducts(result.products);
+        setSalesPersons(result.salesPersons);
 
         const requestedQuotationId = new URLSearchParams(window.location.search).get("quotationId");
         if (!requestedQuotationId) return;
@@ -106,10 +165,12 @@ export function QuotationForm({
           client?: { name?: string; companyName?: string; email?: string; phone?: string; address?: string };
           product?: { name?: string; description?: string; dimensions?: string };
           notes?: string;
+          salesPersonName?: string;
         };
         setQuotationId(quotation._id);
         setForm((current) => ({
           ...current,
+          salesPersonName: quotation.salesPersonName ?? "",
           clientName: quotation.client?.name ?? "",
           companyName: quotation.client?.companyName ?? "",
           email: quotation.client?.email ?? "",
@@ -118,6 +179,7 @@ export function QuotationForm({
           productName: quotation.product?.name ?? "",
           productDescription: quotation.product?.description ?? "",
           productDimensions: quotation.product?.dimensions ?? "",
+          ...dimensionsFromText(quotation.product?.dimensions ?? ""),
           notes: quotation.notes ?? "",
         }));
         setStep(2);
@@ -138,7 +200,17 @@ export function QuotationForm({
   }, [form]);
 
   function update(field: keyof DraftForm, value: string | boolean) {
-    setForm((current) => ({ ...current, [field]: value }));
+    setForm((current) => ({
+      ...current,
+      [field]: value,
+      ...(field === "dimensionType" ||
+      field === "dimensionUnit" ||
+      field === "productLength" ||
+      field === "productBreadth" ||
+      field === "productHeight"
+        ? { productDimensions: "" }
+        : {}),
+    }));
   }
 
   async function createClient() {
@@ -176,12 +248,13 @@ export function QuotationForm({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          salesPersonName: form.salesPersonName,
           clientId,
           ...(form.productId
             ? { productId: form.productId }
             : { productName: form.productName }),
           productDescription: form.productDescription,
-          productDimensions: form.productDimensions,
+          productDimensions: formattedDimensions(form),
           notes: form.notes,
         }),
       });
@@ -243,6 +316,14 @@ export function QuotationForm({
                 <UserPlus size={14} /> {form.newClient ? "Choose existing" : "Create client"}
               </button>
             </div>
+            <label className="block max-w-xl text-xs font-medium text-slate-600">
+              Salesperson
+              <select required value={form.salesPersonName} onChange={(event) => update("salesPersonName", event.target.value)} disabled={loading || salesPersons.length === 0} className={inputClass}>
+                <option value="">Select a salesperson</option>
+                {salesPersons.map((name) => <option key={name} value={name}>{name}</option>)}
+              </select>
+              {!loading && salesPersons.length === 0 && <span className="mt-2 block text-[11px] text-amber-700">No salesperson names are configured. Ask an administrator to add them in Company settings.</span>}
+            </label>
             {!form.newClient ? (
               <label className="block max-w-xl text-xs font-medium text-slate-600">
                 Client
@@ -289,7 +370,55 @@ export function QuotationForm({
               <label className="block max-w-xl text-xs font-medium text-slate-600">Product name<input required value={form.productName} onChange={(event) => update("productName", event.target.value)} maxLength={150} className={inputClass} /></label>
             )}
             <label className="block max-w-2xl text-xs font-medium text-slate-600">Product description<textarea value={form.productDescription} onChange={(event) => update("productDescription", event.target.value)} maxLength={1000} rows={3} className="mt-1.5 w-full rounded-md border border-slate-300 px-3 py-2 text-sm" /></label>
-            <label className="block max-w-xl text-xs font-medium text-slate-600">Dimensions (optional)<input value={form.productDimensions} onChange={(event) => update("productDimensions", event.target.value)} maxLength={200} placeholder="Length × breadth × height" className={inputClass} /></label>
+            <div className="max-w-2xl rounded-lg border border-slate-200 bg-slate-50/70 p-4">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="block text-xs font-medium text-slate-600">
+                  Dimension format
+                  <select
+                    value={form.dimensionType}
+                    onChange={(event) => {
+                      const dimensionType = event.target.value as "2D" | "3D";
+                      setForm((current) => ({
+                        ...current,
+                        dimensionType,
+                        productHeight: dimensionType === "2D" ? "" : current.productHeight,
+                        productDimensions: "",
+                      }));
+                    }}
+                    className={inputClass}
+                  >
+                    <option value="2D">2D - Length and breadth</option>
+                    <option value="3D">3D - Length, breadth and height</option>
+                  </select>
+                </label>
+                <label className="block text-xs font-medium text-slate-600">
+                  Dimension unit
+                  <select
+                    value={form.dimensionUnit}
+                    onChange={(event) => {
+                      const nextUnit = event.target.value as DimensionUnit;
+                      setForm((current) => ({
+                        ...current,
+                        dimensionUnit: nextUnit,
+                        productLength: convertDimensionForDisplay(current.productLength, current.dimensionUnit, nextUnit),
+                        productBreadth: convertDimensionForDisplay(current.productBreadth, current.dimensionUnit, nextUnit),
+                        productHeight: convertDimensionForDisplay(current.productHeight, current.dimensionUnit, nextUnit),
+                        productDimensions: "",
+                      }));
+                    }}
+                    className={inputClass}
+                  >
+                    {DIMENSION_UNIT_OPTIONS.map((unit) => <option key={unit.value} value={unit.value}>{unit.label}</option>)}
+                  </select>
+                </label>
+              </div>
+              <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                <label className="block text-xs font-medium text-slate-600">Length ({dimensionUnitShortLabel(form.dimensionUnit)})<input type="number" min="0.01" step="any" value={form.productLength} onChange={(event) => update("productLength", event.target.value)} placeholder="Length" className={inputClass} /></label>
+                <label className="block text-xs font-medium text-slate-600">Breadth ({dimensionUnitShortLabel(form.dimensionUnit)})<input type="number" min="0.01" step="any" value={form.productBreadth} onChange={(event) => update("productBreadth", event.target.value)} placeholder="Breadth" className={inputClass} /></label>
+                {form.dimensionType === "3D" && <label className="block text-xs font-medium text-slate-600">Height ({dimensionUnitShortLabel(form.dimensionUnit)})<input type="number" min="0.01" step="any" value={form.productHeight} onChange={(event) => update("productHeight", event.target.value)} placeholder="Height" className={inputClass} /></label>}
+              </div>
+              <p className="mt-3 text-[11px] text-slate-500">This unit applies to product, paper, foiling, and PVC/PET dimensions. Costing is always calculated in inches. You can change the unit later; entered dimensions will convert with it.</p>
+            </div>
           </section>
         )}
 
@@ -298,6 +427,7 @@ export function QuotationForm({
             <ProductionCostingForm
               role={role}
               initialQuotationId={quotationId}
+              initialDimensionUnit={form.dimensionUnit}
               embedded
               controlledStep={Math.max(0, step - 2)}
               onStepChange={(costingStep) => setStep(costingStep + 2)}
@@ -315,9 +445,36 @@ export function QuotationForm({
                 setError("Select an existing client or create a new one.");
                 return;
               }
+              if (step === 0 && !form.salesPersonName) {
+                setError("Select a salesperson before continuing.");
+                return;
+              }
               if (step === 1 && !form.productId && !form.productName.trim()) {
                 setError("Select a catalog product or enter a product name.");
                 return;
+              }
+              if (step === 1) {
+                const dimensionValues = form.dimensionType === "3D"
+                  ? [form.productLength, form.productBreadth, form.productHeight]
+                  : [form.productLength, form.productBreadth];
+                const dimensionStarted = Boolean(
+                  form.productLength.trim() ||
+                  form.productBreadth.trim() ||
+                  form.productHeight.trim(),
+                );
+                if (
+                  dimensionStarted &&
+                  dimensionValues.some((value) =>
+                    !value.trim() || !Number.isFinite(Number(value)) || Number(value) <= 0,
+                  )
+                ) {
+                  setError(
+                    form.dimensionType === "3D"
+                      ? "Enter positive length, breadth, and height values, or leave all dimensions blank."
+                      : "Enter positive length and breadth values, or leave both dimensions blank.",
+                  );
+                  return;
+                }
               }
               setError("");
               if (step === 1 && !quotationId) {

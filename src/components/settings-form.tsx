@@ -9,6 +9,7 @@ type Settings = {
   email: string;
   phone: string;
   address: string;
+  salesPersons: string[];
   quotationPrefix: string;
   quotationValidityDays: number;
   paymentTerms: string;
@@ -25,6 +26,7 @@ const initialSettings: Settings = {
   email: "",
   phone: "",
   address: "",
+  salesPersons: [],
   quotationPrefix: "SGN",
   quotationValidityDays: 30,
   paymentTerms: "",
@@ -51,7 +53,7 @@ export function SettingsForm() {
         if (!response.ok) throw new Error(body.error ?? "Company settings could not be loaded.");
         return body.settings as Settings;
       })
-      .then((value) => { if (active) setSettings(value); })
+      .then((value) => { if (active) setSettings({ ...initialSettings, ...value, salesPersons: Array.isArray(value.salesPersons) ? value.salesPersons : [] }); })
       .catch((reason: Error) => { if (active) setError(reason.message); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
@@ -66,7 +68,10 @@ export function SettingsForm() {
       const response = await fetch("/api/settings", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(settings),
+        body: JSON.stringify({
+          ...settings,
+          salesPersons: settings.salesPersons.map((name) => name.trim()).filter(Boolean),
+        }),
       });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error ?? "Settings could not be saved.");
@@ -88,7 +93,7 @@ export function SettingsForm() {
       <header>
         <p className="text-xs font-medium text-slate-500">Workspace configuration</p>
         <h1 className="mt-1 text-[25px] font-semibold tracking-tight text-slate-900">Company settings</h1>
-        <p className="mt-1 text-sm text-slate-500">Manage company identity and quotation numbering preferences.</p>
+        <p className="mt-1 text-sm text-slate-500">Manage company identity, salesperson choices, and quotation preferences.</p>
       </header>
       <Feedback error={error} success={success} />
       <form onSubmit={save} className="max-w-3xl space-y-5 rounded-lg border border-slate-200 bg-white p-5 sm:p-6">
@@ -109,6 +114,11 @@ export function SettingsForm() {
         <div>
           <label className="text-xs font-semibold text-slate-700" htmlFor="address">Business address</label>
           <textarea id="address" value={settings.address} onChange={(event) => update("address", event.target.value)} maxLength={500} rows={3} className="mt-2 w-full rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-[#527b8d]" />
+        </div>
+        <div>
+          <label className="text-xs font-semibold text-slate-700" htmlFor="salesPersons">Salespeople</label>
+          <textarea id="salesPersons" value={settings.salesPersons.join("\n")} onChange={(event) => setSettings((current) => ({ ...current, salesPersons: event.target.value.split("\n") }))} rows={4} maxLength={15100} placeholder="One salesperson name per line" className="mt-2 w-full rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-[#527b8d]" />
+          <p className="mt-1 text-[11px] text-slate-500">Employees must select one of these names when they start a quotation.</p>
         </div>
         <div>
           <label className="text-xs font-semibold text-slate-700" htmlFor="quotationPrefix">Quotation number prefix</label>

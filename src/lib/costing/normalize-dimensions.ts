@@ -1,0 +1,36 @@
+import Decimal from "decimal.js";
+import type { CostingInput } from "@/types/costing";
+
+function toInches(value: number | undefined, unit: CostingInput["dimensionUnit"]) {
+  if (value === undefined || unit === "INCHES") return value;
+  const divisor = unit === "CENTIMETERS" ? 2.54 : 25.4;
+  return new Decimal(value).div(divisor).toNumber();
+}
+
+export function normalizeCostingDimensions(input: CostingInput): CostingInput {
+  const unit = input.dimensionUnit;
+  if (unit === "INCHES") return input;
+
+  return {
+    ...input,
+    dimensionUnit: "INCHES",
+    paper: {
+      ...input.paper,
+      length: toInches(input.paper.length, unit)!,
+      breadth: toInches(input.paper.breadth, unit)!,
+    },
+    treatment: {
+      ...input.treatment,
+      hotFoiling: {
+        ...input.treatment.hotFoiling,
+        length: toInches(input.treatment.hotFoiling.length, unit),
+        breadth: toInches(input.treatment.hotFoiling.breadth, unit),
+      },
+    },
+    pvcPet: input.pvcPet.map((material) => ({
+      ...material,
+      length: toInches(material.length, unit)!,
+      breadth: toInches(material.breadth, unit)!,
+    })),
+  };
+}

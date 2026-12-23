@@ -3,6 +3,7 @@ import { z } from "zod";
 export const quotationDraftSchema = z
   .object({
     clientId: z.string().min(1),
+    salesPersonName: z.string().trim().min(1).max(150),
     productId: z.string().min(1).optional(),
     productName: z.string().trim().min(1).max(150).optional(),
     productDescription: z.string().trim().max(1000).optional(),
