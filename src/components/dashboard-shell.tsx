@@ -26,6 +26,7 @@ import type { UserRole } from "@/types/domain";
 
 const adminNavigation = [
   { label: "Dashboard", href: "/admin", icon: LayoutDashboard },
+  { label: "Create New Quotation", href: "/admin/new-quotation", icon: FilePlus2 },
   { label: "Quotations", href: "/admin/quotations", icon: FileText },
   { label: "Clients", href: "/admin/clients", icon: Building2 },
   { label: "Products", href: "/admin/products", icon: Package },

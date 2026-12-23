@@ -48,6 +48,11 @@ type SavedProductionSpecifications = {
   }>;
 };
 type UpliftOption = { id: string; name: string; percentage?: number };
+type AdminCostingResult = {
+  moduleCosts: Record<string, string>;
+  totalJobCost: string;
+  pricingVersion: number;
+};
 type ProductPreset = {
   id: string;
   name: string;
@@ -151,6 +156,7 @@ export function ProductionCostingForm({
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [savedQuote, setSavedQuote] = useState<QuotationOption | null>(null);
+  const [adminCostingResult, setAdminCostingResult] = useState<AdminCostingResult | null>(null);
   const [upliftOptions, setUpliftOptions] = useState<UpliftOption[]>([]);
   const [selectedUpliftId, setSelectedUpliftId] = useState("");
   const [canSelectUplift, setCanSelectUplift] = useState(false);
@@ -367,6 +373,7 @@ export function ProductionCostingForm({
     setError("");
     setSuccess("");
     setPending(true);
+    setAdminCostingResult(null);
     const payload = {
       quotationId,
       paper: {
@@ -434,6 +441,13 @@ export function ProductionCostingForm({
         quotationNumber: body.quotationNumber,
         status: "DRAFT",
       });
+      if (role === "ADMIN" && body.moduleCosts && body.totalJobCost !== undefined) {
+        setAdminCostingResult({
+          moduleCosts: body.moduleCosts,
+          totalJobCost: body.totalJobCost,
+          pricingVersion: body.pricingVersion,
+        });
+      }
       setFinalizedStatus("");
       setFinalSellingPrice("");
       const optionsResponse = await fetch("/api/quotations/uplift-options", { cache: "no-store" });
@@ -442,7 +456,7 @@ export function ProductionCostingForm({
       setUpliftOptions(optionsBody.options);
       setCanSelectUplift(optionsBody.canSelect);
       setSelectedUpliftId(optionsBody.options[0]?.id ?? "");
-      setSuccess(`Confidential costing snapshot saved for ${body.quotationNumber}. No internal cost details are shown in this workspace.`);
+      setSuccess(`Costing snapshot saved for ${body.quotationNumber}.`);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Costing could not be saved.");
     } finally {
@@ -489,6 +503,25 @@ export function ProductionCostingForm({
         </header>
       )}
       <Feedback error={error} success={success} />
+      {role === "ADMIN" && adminCostingResult && (
+        <section className="rounded-lg border border-[#b8cbd4] bg-white p-5" aria-live="polite">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900">Detailed costing</h2>
+              <p className="mt-1 text-xs text-slate-500">Internal cost breakdown · Pricing v{adminCostingResult.pricingVersion}</p>
+            </div>
+            <p className="text-sm font-semibold text-[#214f66]">Total job cost: {formatSellingPrice(adminCostingResult.totalJobCost)}</p>
+          </div>
+          <dl className="mt-4 grid gap-x-6 sm:grid-cols-2 lg:grid-cols-3">
+            {Object.entries(adminCostingResult.moduleCosts).map(([name, amount]) => (
+              <div key={name} className="flex justify-between gap-3 border-t border-slate-100 py-2 text-xs">
+                <dt className="capitalize text-slate-600">{name.replaceAll(/([A-Z])/g, " $1")}</dt>
+                <dd className="font-medium tabular-nums text-slate-900">{formatSellingPrice(amount)}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
       {options?.warning && <Notice>{options.warning}</Notice>}
       {!embedded && (
         <div className="rounded-lg border border-slate-200 bg-white p-4 sm:p-5">
@@ -748,6 +781,7 @@ export function ProductionCostingForm({
           <div>
             <p className="text-sm font-semibold text-emerald-900">{savedQuote.quotationNumber} · {finalizedStatus.replaceAll("_", " ")}</p>
               {finalSellingPrice && <p className="mt-1 text-xs font-medium text-emerald-900">Final selling price: {formatSellingPrice(finalSellingPrice)}</p>}
+              {finalSellingPrice && Number(paper.totalBoxes) > 0 && <p className="mt-1 text-xs font-medium text-emerald-900">Price per box: {formatSellingPrice((Number(finalSellingPrice) / Number(paper.totalBoxes)).toFixed(2))}</p>}
             <p className="mt-1 text-xs text-emerald-800">Internal costing remains available only to administrators.</p>
           </div>
           <div className="flex gap-2">

@@ -4,6 +4,7 @@ import {
   ArrowUpRight,
   Building2,
   ClipboardList,
+  FilePlus2,
   FileText,
   Users,
 } from "lucide-react";
@@ -85,12 +86,12 @@ export function DashboardHome({ role }: { role: UserRole }) {
           </p>
         </div>
         <Link
-          href={isAdmin ? "/admin/quotations" : "/employee/new-quotation"}
+          href={isAdmin ? "/admin/new-quotation" : "/employee/new-quotation"}
           prefetch={false}
           className="inline-flex h-10 items-center justify-center gap-2 self-start rounded-md bg-[#214f66] px-4 text-xs font-semibold text-white hover:bg-[#193f52] sm:self-auto"
         >
-          {isAdmin ? "View quotations" : "Create quotation"}
-          <ArrowUpRight size={15} />
+          Create quotation
+          {isAdmin ? <FilePlus2 size={15} /> : <ArrowUpRight size={15} />}
         </Link>
       </div>
 
