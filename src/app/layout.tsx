@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://signative.vercel.app"),
   title: {
     default: "Signative International | Quotation Workspace",
     template: "%s | Signative International",

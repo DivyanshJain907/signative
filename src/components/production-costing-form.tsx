@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, ArrowLeft, ArrowRight, Plus, Trash2 } from "lucide-react";
+import { AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { Feedback } from "@/components/employee-manager";
@@ -333,6 +333,19 @@ export function ProductionCostingForm({
     }
   });
 
+  const missingByStep = [
+    missingFields.filter((field) =>
+      ["draft quotation", "paper length", "paper breadth", "GSM", "number of sheets", "total boxes"].includes(field),
+    ),
+    [],
+    [],
+    missingFields.filter((field) => field.startsWith("foiling ") || field === "corrosion type"),
+    missingFields.filter((field) => field === "die complexity" || field === "die type"),
+    missingFields.filter((field) => field.startsWith("PVC/PET ")),
+    missingFields,
+  ];
+  const currentStepMissing = missingByStep[step] ?? missingFields;
+
   function applyPreset(id: string) {
     const preset = options?.presets.find((item) => item.id === id);
     setPaper(
@@ -492,12 +505,24 @@ export function ProductionCostingForm({
 
       {!embedded && (
         <nav className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7" aria-label="Costing steps">
-          {steps.map((label, index) => (
-            <button key={label} type="button" onClick={() => setStep(index)} className={`rounded-md border px-3 py-2.5 text-left ${step === index ? "border-[#214f66] bg-[#edf3f5] text-[#214f66]" : "border-slate-200 bg-white text-slate-500 hover:bg-slate-50"}`}>
-              <span className="block text-[10px] font-semibold uppercase tracking-wide">Step {index + 1}</span>
-              <span className="mt-0.5 block text-xs font-semibold">{label}</span>
-            </button>
-          ))}
+          {steps.map((label, index) => {
+            const complete = missingByStep[index].length === 0;
+            return (
+              <button
+                key={label}
+                type="button"
+                onClick={() => setStep(index)}
+                aria-current={step === index ? "step" : undefined}
+                className={`rounded-md border px-3 py-2.5 text-left transition ${complete ? "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100" : "border-red-300 bg-red-50 text-red-800 hover:bg-red-100"} ${step === index ? "ring-2 ring-[#214f66]/20" : ""}`}
+              >
+                <span className="block text-[10px] font-semibold uppercase tracking-wide">Step {index + 1}</span>
+                <span className="mt-0.5 block text-xs font-semibold">{label}</span>
+                <span className="mt-1 block text-[10px] font-medium">
+                  {complete ? "Ready" : `${missingByStep[index].length} required`}
+                </span>
+              </button>
+            );
+          })}
         </nav>
       )}
 
@@ -658,15 +683,41 @@ export function ProductionCostingForm({
         </div>
       )}
 
+      {!loading && (
+        <div
+          role={currentStepMissing.length > 0 ? "alert" : "status"}
+          className={`flex items-start gap-3 rounded-lg border px-4 py-3.5 text-xs ${currentStepMissing.length > 0 ? "border-red-300 bg-red-50 text-red-900" : "border-emerald-300 bg-emerald-50 text-emerald-900"}`}
+        >
+          {currentStepMissing.length > 0 ? (
+            <AlertCircle size={17} className="mt-0.5 shrink-0 text-red-700" />
+          ) : (
+            <CheckCircle2 size={17} className="mt-0.5 shrink-0 text-emerald-700" />
+          )}
+          <div>
+            <p className="font-semibold">
+              {currentStepMissing.length > 0
+                ? step === steps.length - 1
+                  ? "Complete these fields to save costing:"
+                  : "Complete these fields before continuing:"
+                : step === steps.length - 1
+                  ? "All required costing fields are complete."
+                  : "This step is ready. You can continue."}
+            </p>
+            {currentStepMissing.length > 0 && (
+              <p className="mt-1 leading-5">{currentStepMissing.join(", ")}</p>
+            )}
+          </div>
+        </div>
+      )}
+
       <div className="flex items-center justify-between gap-3">
         <button type="button" disabled={step === 0} onClick={() => setStep(step - 1)} className="inline-flex h-10 items-center gap-2 rounded-md border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"><ArrowLeft size={14} /> Back</button>
         {step < steps.length - 1 ? (
-          <button type="button" onClick={() => setStep(step + 1)} className="inline-flex h-10 items-center gap-2 rounded-md bg-[#214f66] px-4 text-xs font-semibold text-white hover:bg-[#193f52]">Continue <ArrowRight size={14} /></button>
+          <button type="button" disabled={loading || currentStepMissing.length > 0} onClick={() => setStep(step + 1)} className="inline-flex h-10 items-center gap-2 rounded-md bg-[#214f66] px-4 text-xs font-semibold text-white hover:bg-[#193f52] disabled:cursor-not-allowed disabled:opacity-50">Continue <ArrowRight size={14} /></button>
         ) : (
           <button type="button" disabled={pending || loading || missingFields.length > 0} onClick={() => void submit()} className="inline-flex h-10 items-center gap-2 rounded-md bg-[#214f66] px-4 text-xs font-semibold text-white hover:bg-[#193f52] disabled:cursor-not-allowed disabled:opacity-50">{pending ? "Calculating securely…" : "Save costing snapshot"}</button>
         )}
       </div>
-      {!loading && missingFields.length > 0 && <div className="flex items-start gap-2 rounded-md border border-slate-200 bg-white p-3 text-[11px] text-slate-500"><AlertCircle size={14} className="mt-0.5 shrink-0" /> Complete these fields to save costing: {missingFields.join(", ")}.</div>}
       {savedQuote && !finalizedStatus && (
         <section className="rounded-lg border border-slate-200 bg-white p-5">
           <h2 className="text-sm font-semibold text-slate-900">Selling price and submission</h2>
