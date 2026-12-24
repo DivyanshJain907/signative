@@ -27,6 +27,7 @@ export type ClientFacingQuotation = {
     name: string;
     description?: string;
     dimensions?: string;
+    imageData?: string;
   };
   specifications?: Record<string, unknown>;
   finalSellingPrice: string;
@@ -258,6 +259,19 @@ export function generateQuotationPdf(quotation: ClientFacingQuotation) {
     }
     if (quotation.product.dimensions) {
       row("Product dimensions", quotation.product.dimensions);
+    }
+    const imageMatch = quotation.product.imageData?.match(/^data:image\/(png|jpeg);base64,([A-Za-z0-9+/=]+)$/);
+    if (imageMatch) {
+      const image = Buffer.from(imageMatch[2], "base64");
+      ensureSpace(150);
+      document.font("Helvetica-Bold").fontSize(9).fillColor("#64748b").text("Product image", left, y);
+      y += 15;
+      try {
+        document.image(image, left, y, { fit: [width, 135], align: "center", valign: "center" });
+        y += 145;
+      } catch {
+        // Ignore an invalid stored image and continue generating the quotation.
+      }
     }
     for (const [label, value] of specificationRows(quotation.specifications)) {
       row(label, value);

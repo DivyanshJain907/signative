@@ -155,6 +155,9 @@ export async function PATCH(request: Request, { params }: RouteContext) {
             updates.productDimensions ??
             quotation.productSnapshot?.dimensions ??
             "",
+          imageData: updates.productImageData === undefined
+            ? quotation.productSnapshot?.imageData
+            : updates.productImageData ?? undefined,
         };
       } else {
         if (!isValidObjectId(updates.productId)) {
@@ -175,6 +178,7 @@ export async function PATCH(request: Request, { params }: RouteContext) {
           name: product.name,
           description: updates.productDescription ?? product.description ?? "",
           dimensions: updates.productDimensions ?? "",
+          ...(updates.productImageData !== undefined ? { imageData: updates.productImageData ?? undefined } : {}),
         };
       }
     } else if (updates.productName || updates.productDescription || updates.productDimensions) {
@@ -189,6 +193,9 @@ export async function PATCH(request: Request, { params }: RouteContext) {
           updates.productDimensions ??
           quotation.productSnapshot?.dimensions ??
           "",
+        imageData: updates.productImageData === undefined
+          ? quotation.productSnapshot?.imageData
+          : updates.productImageData ?? undefined,
       };
     }
     if (updates.notes !== undefined) quotation.notes = updates.notes;

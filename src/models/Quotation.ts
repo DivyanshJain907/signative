@@ -57,6 +57,7 @@ const productSnapshotSchema = new Schema(
     name: { type: String, required: true, maxlength: 150 },
     description: { type: String, maxlength: 1000 },
     dimensions: { type: String, maxlength: 200 },
+    imageData: { type: String, maxlength: 2_800_000 },
   },
   { _id: false },
 );

@@ -105,7 +105,7 @@ export async function GET(request: Request) {
     const [records, total] = await Promise.all([
       listQuery
         .select(
-          "quotationNumber client clientSnapshot productSnapshot salesPersonName status createdBy updatedBy createdAt updatedAt notes finalSellingPrice grandTotal items sellingPriceSnapshot approvalRequired validUntil revision",
+          "quotationNumber client clientSnapshot.name clientSnapshot.companyName productSnapshot.name productSnapshot.description productSnapshot.dimensions salesPersonName status createdBy updatedBy createdAt updatedAt notes finalSellingPrice grandTotal items sellingPriceSnapshot approvalRequired validUntil revision",
         )
         .populate("client", "name companyName")
         .populate("createdBy", "name")
@@ -256,6 +256,7 @@ export async function POST(request: Request) {
                     description:
                       parsed.data.productDescription ?? product.description,
                     dimensions: parsed.data.productDimensions,
+                    imageData: parsed.data.productImageData,
                   },
                 }
               : {
@@ -263,6 +264,7 @@ export async function POST(request: Request) {
                     name: parsed.data.productName!,
                     description: parsed.data.productDescription,
                     dimensions: parsed.data.productDimensions,
+                    imageData: parsed.data.productImageData,
                   },
                 }),
             status: "DRAFT",

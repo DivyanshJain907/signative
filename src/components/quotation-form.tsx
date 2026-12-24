@@ -33,6 +33,7 @@ type DraftForm = {
   productId: string;
   productName: string;
   productDescription: string;
+  productImageData: string;
   dimensionUnit: DimensionUnit;
   dimensionType: "2D" | "3D";
   productLength: string;
@@ -54,6 +55,7 @@ const initialForm: DraftForm = {
   productId: "",
   productName: "",
   productDescription: "",
+  productImageData: "",
   dimensionUnit: "INCHES",
   dimensionType: "2D",
   productLength: "",
@@ -164,7 +166,7 @@ export function QuotationForm({
           _id: string;
           clientId?: string;
           client?: { name?: string; companyName?: string; email?: string; phone?: string; address?: string };
-          product?: { productId?: string; name?: string; description?: string; dimensions?: string };
+          product?: { productId?: string; name?: string; description?: string; dimensions?: string; imageData?: string };
           notes?: string;
           salesPersonName?: string;
         };
@@ -181,6 +183,7 @@ export function QuotationForm({
           productId: quotation.product?.productId ?? "",
           productName: quotation.product?.name ?? "",
           productDescription: quotation.product?.description ?? "",
+          productImageData: quotation.product?.imageData ?? "",
           productDimensions: quotation.product?.dimensions ?? "",
           ...dimensionsFromText(quotation.product?.dimensions ?? ""),
           notes: quotation.notes ?? "",
@@ -258,6 +261,7 @@ export function QuotationForm({
           productId: form.productId || null,
           productName: form.productName,
           productDescription: form.productDescription,
+          productImageData: form.productImageData || undefined,
           productDimensions: formattedDimensions(form),
           notes: form.notes,
         }),
@@ -289,6 +293,7 @@ export function QuotationForm({
             ? { productId: form.productId }
             : { productName: form.productName }),
           productDescription: form.productDescription,
+          productImageData: form.productImageData || null,
           productDimensions: formattedDimensions(form),
           notes: form.notes,
         }),
@@ -405,6 +410,35 @@ export function QuotationForm({
               <label className="block max-w-xl text-xs font-medium text-slate-600">Product name<input required value={form.productName} onChange={(event) => update("productName", event.target.value)} maxLength={150} className={inputClass} /></label>
             )}
             <label className="block max-w-2xl text-xs font-medium text-slate-600">Product description<textarea value={form.productDescription} onChange={(event) => update("productDescription", event.target.value)} maxLength={1000} rows={3} className="mt-1.5 w-full rounded-md border border-slate-300 px-3 py-2 text-sm" /></label>
+            <div className="max-w-2xl rounded-lg border border-slate-200 p-4">
+              <label className="block text-xs font-semibold text-slate-700" htmlFor="productImage">Product image</label>
+              <input
+                id="productImage"
+                type="file"
+                accept="image/png,image/jpeg"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  if (!file) return;
+                  if (!(["image/png", "image/jpeg"].includes(file.type)) || file.size > 2 * 1024 * 1024) {
+                    setError("Choose a PNG or JPEG product image under 2 MB.");
+                    event.target.value = "";
+                    return;
+                  }
+                  const reader = new FileReader();
+                  reader.onload = () => {
+                    if (typeof reader.result === "string") {
+                      setError("");
+                      update("productImageData", reader.result);
+                    }
+                  };
+                  reader.onerror = () => setError("The product image could not be read.");
+                  reader.readAsDataURL(file);
+                }}
+                className="mt-2 block w-full text-xs text-slate-600 file:mr-3 file:rounded-md file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-slate-700"
+              />
+              <p className="mt-1 text-[11px] text-slate-500">Choose a PNG or JPEG image from this computer (maximum 2 MB). It will appear in the downloaded quotation PDF.</p>
+              {form.productImageData && <div className="mt-3 flex items-start gap-3"><img src={form.productImageData} alt="Product preview" className="max-h-40 max-w-56 rounded-md border border-slate-200 object-contain" /><button type="button" onClick={() => update("productImageData", "")} className="text-xs font-semibold text-red-700 hover:underline">Remove image</button></div>}
+            </div>
             <div className="max-w-2xl rounded-lg border border-slate-200 bg-slate-50/70 p-4">
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="block text-xs font-medium text-slate-600">

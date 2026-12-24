@@ -85,6 +85,7 @@ export async function GET(_request: Request, { params }: RouteContext) {
         name: product.name,
         description: product.description ?? "",
         dimensions: product.dimensions ?? "",
+        imageData: product.imageData ?? undefined,
       },
       specifications: quotation.productionSpecifications as
         | Record<string, unknown>
