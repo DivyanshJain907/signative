@@ -18,6 +18,7 @@ export const quotationDraftSchema = z
 export const quotationDraftUpdateSchema = z
   .object({
     clientId: z.string().min(1).optional(),
+    salesPersonName: z.string().trim().min(1).max(150).optional(),
     productId: z.string().min(1).nullable().optional(),
     productName: z.string().trim().min(1).max(150).optional(),
     productDescription: z.string().trim().max(1000).optional(),

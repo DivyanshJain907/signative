@@ -171,7 +171,6 @@ export function ProductionCostingForm({
   const [upliftOptions, setUpliftOptions] = useState<UpliftOption[]>([]);
   const [selectedUpliftId, setSelectedUpliftId] = useState("");
   const [canSelectUplift, setCanSelectUplift] = useState(false);
-  const [finalizing, setFinalizing] = useState(false);
   const [finalizedStatus, setFinalizedStatus] = useState("");
   const [finalSellingPrice, setFinalSellingPrice] = useState("");
 
@@ -437,6 +436,8 @@ export function ProductionCostingForm({
     setSuccess("");
     setPending(true);
     setAdminCostingResult(null);
+    setFinalizedStatus("");
+    setFinalSellingPrice("");
     const payload = {
       quotationId,
       dimensionUnit,
@@ -500,11 +501,12 @@ export function ProductionCostingForm({
         throw new Error([`${body.error ?? "Costing could not be saved."}${version}`, details].filter(Boolean).join(" "));
       }
       const currentQuote = quotations.find((quote) => quote._id === quotationId);
-      setSavedQuote(currentQuote ?? {
+      const quoteToFinalize = currentQuote ?? {
         _id: quotationId,
         quotationNumber: body.quotationNumber,
         status: "DRAFT",
-      });
+      };
+      setSavedQuote(quoteToFinalize);
       if (role === "ADMIN" && body.moduleCosts && body.totalJobCost !== undefined) {
         setAdminCostingResult({
           moduleCosts: body.moduleCosts,
@@ -512,42 +514,24 @@ export function ProductionCostingForm({
           pricingVersion: body.pricingVersion,
         });
       }
-      setFinalizedStatus("");
-      setFinalSellingPrice("");
-      setSuccess(`Costing snapshot saved for ${body.quotationNumber}.`);
+      const finalResponse = await fetch(`/api/quotations/${quoteToFinalize._id}/finalize`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(selectedUpliftId ? { upliftSlabId: selectedUpliftId } : {}),
+      });
+      const finalBody = await finalResponse.json();
+      if (!finalResponse.ok) throw new Error(finalBody.error ?? "Selling price could not be applied.");
+      setFinalizedStatus(finalBody.quotation.status);
+      setFinalSellingPrice(finalBody.quotation.finalSellingPrice ?? "");
+      setSuccess(
+        finalBody.quotation.status === "PENDING_APPROVAL"
+          ? "Costing saved and quotation submitted for administrator approval."
+          : "Costing saved and quotation approved.",
+      );
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Costing could not be saved.");
     } finally {
       setPending(false);
-    }
-  }
-
-  async function finalizeQuotation() {
-    if (!savedQuote) return;
-    setError("");
-    setSuccess("");
-    setFinalizing(true);
-    try {
-      const response = await fetch(`/api/quotations/${savedQuote._id}/finalize`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(
-          selectedUpliftId ? { upliftSlabId: selectedUpliftId } : {},
-        ),
-      });
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.error ?? "Quotation could not be finalized.");
-      setFinalizedStatus(body.quotation.status);
-      setFinalSellingPrice(body.quotation.finalSellingPrice ?? "");
-      setSuccess(
-        body.quotation.status === "PENDING_APPROVAL"
-          ? "Quotation submitted for administrator approval."
-          : "Quotation finalized and approved.",
-      );
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Quotation could not be finalized.");
-    } finally {
-      setFinalizing(false);
     }
   }
 
@@ -834,19 +818,6 @@ export function ProductionCostingForm({
           <button type="button" disabled={pending || loading || missingFields.length > 0} onClick={() => void submit()} className="inline-flex h-10 items-center gap-2 rounded-md bg-[#214f66] px-4 text-xs font-semibold text-white hover:bg-[#193f52] disabled:cursor-not-allowed disabled:opacity-50">{pending ? "Calculating securely…" : "Save costing snapshot"}</button>
         )}
       </div>
-      {savedQuote && !finalizedStatus && (
-        <section className="rounded-lg border border-slate-200 bg-white p-5">
-          <h2 className="text-sm font-semibold text-slate-900">Selling price and submission</h2>
-          <p className="mt-1 text-xs leading-5 text-slate-500">
-            {canSelectUplift
-              ? "Your selected pricing slab will be used. If it is no longer available, the configured default is applied."
-              : "The administrator-configured default pricing option will be applied."}
-          </p>
-          <button type="button" disabled={finalizing || !savedQuote} onClick={() => void finalizeQuotation()} className="mt-4 inline-flex h-10 items-center gap-2 rounded-md bg-[#214f66] px-4 text-xs font-semibold text-white hover:bg-[#193f52] disabled:opacity-50">
-            {finalizing ? "Applying price…" : "Apply price and submit"}
-          </button>
-        </section>
-      )}
       {savedQuote && finalizedStatus && (
         <section className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 p-5">
           <div>

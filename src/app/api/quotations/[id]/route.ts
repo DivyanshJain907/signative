@@ -8,6 +8,7 @@ import { hasAppliedUpliftSlab } from "@/lib/quotations/selling-price.service";
 import { quotationDraftUpdateSchema } from "@/lib/quotations/schemas";
 import { canAccessQuotation } from "@/lib/quotations/access";
 import { Client } from "@/models/Client";
+import { CompanySettings } from "@/models/CompanySettings";
 import { CostingSnapshotModel } from "@/models/costing/CostingSnapshot";
 import { Product } from "@/models/Product";
 import { Quotation } from "@/models/Quotation";
@@ -36,8 +37,11 @@ export async function GET(_request: Request, { params }: RouteContext) {
     const detail: Record<string, unknown> = {
       _id: quotation._id.toString(),
       quotationNumber: quotation.quotationNumber,
+      clientId: quotation.client?.toString(),
       client: quotation.clientSnapshot,
-      product: quotation.productSnapshot,
+      product: quotation.productSnapshot
+        ? { ...quotation.productSnapshot, productId: quotation.productSnapshot.productId?.toString() }
+        : undefined,
       salesPersonName: quotation.salesPersonName,
       productionSpecifications: quotation.productionSpecifications,
       status: quotation.status,
@@ -104,6 +108,13 @@ export async function PATCH(request: Request, { params }: RouteContext) {
     }
 
     const updates = parsed.data;
+    if (updates.salesPersonName !== undefined) {
+      const companySettings = await CompanySettings.findOne({ key: "company" }).select("salesPersons").lean();
+      if (!(companySettings?.salesPersons ?? []).includes(updates.salesPersonName)) {
+        return NextResponse.json({ error: "Select a salesperson configured by an administrator." }, { status: 400 });
+      }
+      quotation.salesPersonName = updates.salesPersonName;
+    }
     if (updates.clientId) {
       const clientFilter =
         actor.role === "ADMIN"

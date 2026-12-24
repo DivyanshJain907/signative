@@ -37,7 +37,11 @@ export async function createQuotationCopy(
   changeSummary: string,
   approvalRequired: boolean,
 ) {
-  const quotationNumber = await nextQuotationNumber();
+  const nextEditNumber = Math.max(1, source.revision);
+  const quotationNumber =
+    kind === "REVISION"
+      ? `${source.quotationNumber.replace(/\/E\d+$/, "")}/E${nextEditNumber}`
+      : await nextQuotationNumber();
   const now = new Date();
   const rootId =
     source.rootQuotation?.toString() ?? source._id.toString();

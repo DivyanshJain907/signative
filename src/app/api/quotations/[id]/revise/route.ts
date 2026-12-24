@@ -30,9 +30,9 @@ export async function POST(request: Request, { params }: RouteContext) {
     ) {
       return NextResponse.json({ error: "Quotation not found." }, { status: 404 });
     }
-    if (!["APPROVED", "SENT_TO_CLIENT", "ACCEPTED"].includes(quotation.status)) {
+    if (!["PENDING_APPROVAL", "APPROVED", "SENT_TO_CLIENT", "ACCEPTED"].includes(quotation.status)) {
       return NextResponse.json(
-        { error: "Only approved or client-submitted quotations can be revised." },
+        { error: "Only priced or client-submitted quotations can be revised." },
         { status: 409 },
       );
     }

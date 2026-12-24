@@ -162,27 +162,31 @@ export function QuotationForm({
 
         const quotation = quotationBody.quotation as {
           _id: string;
+          clientId?: string;
           client?: { name?: string; companyName?: string; email?: string; phone?: string; address?: string };
-          product?: { name?: string; description?: string; dimensions?: string };
+          product?: { productId?: string; name?: string; description?: string; dimensions?: string };
           notes?: string;
           salesPersonName?: string;
         };
         setQuotationId(quotation._id);
         setForm((current) => ({
           ...current,
+          clientId: quotation.clientId ?? "",
           salesPersonName: quotation.salesPersonName ?? "",
           clientName: quotation.client?.name ?? "",
           companyName: quotation.client?.companyName ?? "",
           email: quotation.client?.email ?? "",
           phone: quotation.client?.phone ?? "",
           address: quotation.client?.address ?? "",
+          productId: quotation.product?.productId ?? "",
           productName: quotation.product?.name ?? "",
           productDescription: quotation.product?.description ?? "",
           productDimensions: quotation.product?.dimensions ?? "",
           ...dimensionsFromText(quotation.product?.dimensions ?? ""),
           notes: quotation.notes ?? "",
         }));
-        setStep(2);
+        const editDetails = new URLSearchParams(window.location.search).get("editDetails") === "1";
+        setStep(editDetails ? 0 : 2);
       })
       .catch((reason: Error) => {
         if (active) setError(reason.message);
@@ -236,6 +240,37 @@ export function QuotationForm({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     await createDraft();
+  }
+
+  async function updateExistingDraft() {
+    setError("");
+    setSuccess("");
+    setPending(true);
+    try {
+      const clientId = form.newClient ? await createClient() : form.clientId;
+      if (!clientId) throw new Error("Select an existing client or create a new one.");
+      const response = await fetch(`/api/quotations/${quotationId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          clientId,
+          salesPersonName: form.salesPersonName,
+          productId: form.productId || null,
+          productName: form.productName,
+          productDescription: form.productDescription,
+          productDimensions: formattedDimensions(form),
+          notes: form.notes,
+        }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error ?? "Quotation details could not be updated.");
+      setSuccess("Quotation details saved. Continue with production costing and pricing.");
+      setStep(2);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Quotation details could not be updated.");
+    } finally {
+      setPending(false);
+    }
   }
 
   async function createDraft() {
@@ -477,10 +512,10 @@ export function QuotationForm({
                 }
               }
               setError("");
-              if (step === 1 && !quotationId) {
-                void createDraft();
+              if (step === 1 && quotationId) {
+                void updateExistingDraft();
               } else if (step === 1) {
-                setStep(2);
+                void createDraft();
               } else {
                 setStep((current) => current + 1);
               }

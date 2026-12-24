@@ -104,10 +104,7 @@ export async function POST(request: Request) {
       if (actor.role === "EMPLOYEE" && error instanceof CostingRuleError) {
         return NextResponse.json(
           {
-            error:
-              error.code === "INVALID_COSTING_INPUT"
-                ? error.message
-                : "This costing selection is not currently configured. Contact an administrator.",
+            error: error.message,
             code: error.code,
           },
           { status: error.status },

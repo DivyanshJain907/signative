@@ -239,7 +239,7 @@ export function QuotationDetail({
       });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error ?? "Revision could not be created.");
-      router.push(`${basePath}/quotation/${body.quotation._id}`);
+      router.push(`${basePath}/new-quotation?quotationId=${body.quotation._id}&editDetails=1`);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Revision could not be created.");
       setPending(false);
@@ -263,7 +263,7 @@ export function QuotationDetail({
   if (!quotation) return <p role="alert" className="text-sm text-red-700">{error || "Quotation not found."}</p>;
 
   const canDownload = ["APPROVED", "SENT_TO_CLIENT", "ACCEPTED", "DECLINED", "EXPIRED", "SENT"].includes(quotation.status);
-  const canRevise = ["APPROVED", "SENT_TO_CLIENT", "ACCEPTED"].includes(quotation.status);
+  const canRevise = ["PENDING_APPROVAL", "APPROVED", "SENT_TO_CLIENT", "ACCEPTED"].includes(quotation.status);
 
   return (
     <section className="mx-auto max-w-5xl space-y-5">
@@ -274,7 +274,7 @@ export function QuotationDetail({
           <p className="mt-1 text-xs text-slate-500">{quotation.status.replaceAll("_", " ")} · Revision {quotation.revision}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {quotation.status === "DRAFT" && <Link href={`${basePath === "/admin" ? "/admin/costing-workflow" : "/employee/new-quotation"}?quotationId=${id}`} className="inline-flex h-9 items-center rounded-md border border-slate-300 px-3 text-xs font-semibold text-slate-700">Continue production costing</Link>}
+          {quotation.status === "DRAFT" && <Link href={`${basePath === "/admin" ? "/admin/costing-workflow" : "/employee/new-quotation"}?quotationId=${id}&editDetails=1`} className="inline-flex h-9 items-center rounded-md border border-slate-300 px-3 text-xs font-semibold text-slate-700">Continue editing quotation</Link>}
           {canDownload && <a href={`/api/quotations/${id}/pdf`} className="inline-flex h-9 items-center rounded-md bg-[#214f66] px-3 text-xs font-semibold text-white">Download client PDF</a>}
           <button type="button" disabled={pending} onClick={() => void duplicate()} className="h-9 rounded-md border border-slate-300 px-3 text-xs font-semibold text-slate-700 disabled:opacity-50">Duplicate as draft</button>
         </div>
@@ -351,11 +351,11 @@ export function QuotationDetail({
 
       {canRevise && (
         <section className="rounded-lg border border-slate-200 bg-white p-5">
-          <h2 className="text-sm font-semibold text-slate-900">Create a new revision</h2>
-          <p className="mt-1 text-xs text-slate-500">The approved record stays unchanged. New revision requires fresh costing and pricing.</p>
+          <h2 className="text-sm font-semibold text-slate-900">Edit this quotation</h2>
+          <p className="mt-1 text-xs text-slate-500">This creates the next edit version under the same quotation number, such as {quotation.quotationNumber.replace(/\/E\d+$/, "")}/E{Math.max(1, quotation.revision)}. The current version stays in history and the edit needs fresh costing and pricing.</p>
           <div className="mt-3 flex flex-wrap gap-2">
-            <input value={revisionSummary} onChange={(event) => setRevisionSummary(event.target.value)} maxLength={1000} placeholder="What changed?" className="h-9 min-w-[240px] flex-1 rounded-md border border-slate-300 px-3 text-xs" />
-            <button type="button" disabled={pending} onClick={() => void revise()} className="h-9 rounded-md bg-[#214f66] px-3 text-xs font-semibold text-white">Create revision</button>
+            <input value={revisionSummary} onChange={(event) => setRevisionSummary(event.target.value)} maxLength={1000} placeholder="What do you want to change?" className="h-9 min-w-[240px] flex-1 rounded-md border border-slate-300 px-3 text-xs" />
+            <button type="button" disabled={pending} onClick={() => void revise()} className="h-9 rounded-md bg-[#214f66] px-3 text-xs font-semibold text-white">Start edit version</button>
           </div>
         </section>
       )}
