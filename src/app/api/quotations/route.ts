@@ -73,6 +73,8 @@ export async function GET(request: Request) {
           $or: [
             { quotationNumber: expression },
             { "clientSnapshot.name": expression },
+            { "clientSnapshot.companyName": expression },
+            { salesPersonName: expression },
           ],
         },
       ]);
