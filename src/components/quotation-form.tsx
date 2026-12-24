@@ -94,7 +94,7 @@ function formattedDimensions(form: DraftForm) {
 }
 
 const draftStorageKey = "signative:quotation-draft:v1";
-const steps = ["Client", "Product", "Paper", "Printing", "Lamination", "Treatment", "Die cutting", "Pasting", "Final cost"];
+const steps = ["Client", "Product", "Paper", "Printing", "Lamination", "Treatment", "Die cutting", "Pasting", "Selling-price uplift slabs", "Final cost"];
 const inputClass =
   "mt-1.5 h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm outline-none focus:border-[#527b8d]";
 
@@ -285,7 +285,7 @@ export function QuotationForm({
       </header>
       <Feedback error={error} success={success} />
 
-      <nav className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-9" aria-label="Quotation creation progress">
+      <nav className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-10" aria-label="Quotation creation progress">
         {steps.map((label, index) => {
           const completed = index < step;
           return (

@@ -93,7 +93,7 @@ type PvcEntry = {
 };
 type Options = { presets: ProductPreset[]; configurationVersion: number | null; varnishEnabled: boolean; warning?: string | null };
 
-const steps = ["Paper", "Printing", "Lamination", "Treatment", "Die cutting", "Pasting", "Final cost"];
+const steps = ["Paper", "Printing", "Lamination", "Treatment", "Die cutting", "Pasting", "Selling-price uplift slabs", "Final cost"];
 const paperTypes: Array<{ value: PaperType; label: string }> = [
   { value: "SBS", label: "SBS" },
   { value: "WHITE_BACK_DUPLEX", label: "White Back Duplex" },
@@ -207,19 +207,25 @@ export function ProductionCostingForm({
     Promise.all([
       fetch("/api/costing/options", { cache: "no-store" }),
       fetch("/api/quotations", { cache: "no-store" }),
+      fetch("/api/quotations/uplift-options", { cache: "no-store" }),
     ])
-      .then(async ([optionsResponse, quotationResponse]) => {
-        const [optionsBody, quotationBody] = await Promise.all([
+      .then(async ([optionsResponse, quotationResponse, upliftResponse]) => {
+        const [optionsBody, quotationBody, upliftBody] = await Promise.all([
           optionsResponse.json(),
           quotationResponse.json(),
+          upliftResponse.json(),
         ]);
         if (!optionsResponse.ok) throw new Error(optionsBody.error ?? "Costing options could not be loaded.");
         if (!quotationResponse.ok) throw new Error(quotationBody.error ?? "Quotations could not be loaded.");
-        return { optionsBody, quotations: quotationBody.quotations };
+        if (!upliftResponse.ok) throw new Error(upliftBody.error ?? "Selling-price options could not be loaded.");
+        return { optionsBody, quotations: quotationBody.quotations, upliftBody };
       })
-      .then(({ optionsBody, quotations: records }) => {
+      .then(({ optionsBody, quotations: records, upliftBody }) => {
         if (!active) return;
         setOptions(optionsBody);
+        setUpliftOptions(upliftBody.options);
+        setCanSelectUplift(upliftBody.canSelect);
+        setSelectedUpliftId(upliftBody.options[0]?.id ?? "");
         const availableQuotes = records.filter((quote: QuotationOption) => quote.status === "DRAFT");
         setQuotations(availableQuotes);
         const selectedQuote = requestedQuote
@@ -384,6 +390,7 @@ export function ProductionCostingForm({
     missingFields.filter((field) => field.startsWith("foiling ") || field === "corrosion type"),
     missingFields.filter((field) => field === "die complexity" || field === "die type"),
     missingFields.filter((field) => field.startsWith("PVC/PET ")),
+    canSelectUplift && !selectedUpliftId ? ["selling-price slab"] : [],
     missingFields,
   ];
   const currentStepMissing = missingByStep[step] ?? missingFields;
@@ -507,12 +514,6 @@ export function ProductionCostingForm({
       }
       setFinalizedStatus("");
       setFinalSellingPrice("");
-      const optionsResponse = await fetch("/api/quotations/uplift-options", { cache: "no-store" });
-      const optionsBody = await optionsResponse.json();
-      if (!optionsResponse.ok) throw new Error(optionsBody.error ?? "Selling-price options could not be loaded.");
-      setUpliftOptions(optionsBody.options);
-      setCanSelectUplift(optionsBody.canSelect);
-      setSelectedUpliftId(optionsBody.options[0]?.id ?? "");
       setSuccess(`Costing snapshot saved for ${body.quotationNumber}.`);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Costing could not be saved.");
@@ -594,7 +595,7 @@ export function ProductionCostingForm({
       )}
 
       {!embedded && (
-        <nav className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7" aria-label="Costing steps">
+        <nav className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-8" aria-label="Costing steps">
           {steps.map((label, index) => {
             const complete = missingByStep[index].length === 0;
             return (
@@ -762,10 +763,30 @@ export function ProductionCostingForm({
       )}
 
       {step === 6 && (
+        <Panel title="Selling-price uplift slabs" detail="Choose the administrator-configured uplift slab for this quotation.">
+          {canSelectUplift ? (
+            <Field label="Selling-price uplift slab">
+              <select value={selectedUpliftId} onChange={(event) => setSelectedUpliftId(event.target.value)} className={controlClass}>
+                <option value="">Select a pricing slab</option>
+                {upliftOptions.map((option) => (
+                  <option key={option.id} value={option.id}>
+                    {option.name}{option.percentage === undefined ? "" : ` · ${option.percentage}% uplift`}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          ) : (
+            <p className="text-xs text-slate-600">The administrator-configured default pricing slab will be applied.</p>
+          )}
+        </Panel>
+      )}
+
+      {step === 7 && (
         <div className="space-y-4">
           <Panel title="Review" detail="The full costing is calculated on the server and visible only to administrators.">
             <dl className="grid gap-3 text-xs sm:grid-cols-2">
               <ReviewLine label="Quotation" value={quotations.find((quote) => quote._id === quotationId)?.quotationNumber ?? "Not selected"} />
+              <ReviewLine label="Selling-price slab" value={upliftOptions.find((option) => option.id === selectedUpliftId)?.name ?? "Administrator default"} />
               <ReviewLine label="Paper" value={`${paper.length || "—"} × ${paper.breadth || "—"} in · ${paper.gsm || "—"} GSM`} />
               <ReviewLine label="Production" value={`${paper.sheets || "—"} sheets · ${paper.totalBoxes || "—"} total boxes`} />
               <ReviewLine label="Printing side" value={side === "SINGLE_SIDE" ? "Single side" : "Both sides"} />
@@ -818,21 +839,9 @@ export function ProductionCostingForm({
           <h2 className="text-sm font-semibold text-slate-900">Selling price and submission</h2>
           <p className="mt-1 text-xs leading-5 text-slate-500">
             {canSelectUplift
-              ? "Select an administrator-permitted pricing option. If your selection is unavailable, the configured default is applied."
+              ? "Your selected pricing slab will be used. If it is no longer available, the configured default is applied."
               : "The administrator-configured default pricing option will be applied."}
           </p>
-          {canSelectUplift && (
-            <label className="mt-4 block max-w-xl text-xs font-medium text-slate-600">
-              Selling-price option
-              <select value={selectedUpliftId} onChange={(event) => setSelectedUpliftId(event.target.value)} className={controlClass}>
-                {upliftOptions.map((option) => (
-                  <option key={option.id} value={option.id}>
-                    {option.name}{option.percentage === undefined ? "" : ` · ${option.percentage}% uplift`}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
           <button type="button" disabled={finalizing || !savedQuote} onClick={() => void finalizeQuotation()} className="mt-4 inline-flex h-10 items-center gap-2 rounded-md bg-[#214f66] px-4 text-xs font-semibold text-white hover:bg-[#193f52] disabled:opacity-50">
             {finalizing ? "Applying price…" : "Apply price and submit"}
           </button>
