@@ -24,7 +24,7 @@ type SavedProductionSpecifications = {
     boxesPerSheet?: number;
     paperType?: PaperType;
   };
-  printing?: { side?: "SINGLE_SIDE" | "BOTH_SIDES" };
+  printing?: { side?: "NONE" | "SINGLE_SIDE" | "BOTH_SIDES" };
   laminations?: string[];
   laminationDoubleSide?: boolean;
   treatment?: {
@@ -32,8 +32,8 @@ type SavedProductionSpecifications = {
       required?: boolean;
       length?: number;
       breadth?: number;
-      positiveRequired?: boolean;
       blockRequired?: boolean;
+      blockType?: "SMALL" | "BIG";
     };
     hybridUv?: { required?: boolean; blanketRequired?: boolean; plateRequired?: boolean };
     spotUv?: { required?: boolean; positiveRequired?: boolean; frameRequired?: boolean };
@@ -98,15 +98,14 @@ const paperTypes: Array<{ value: PaperType; label: string }> = [
   { value: "SBS", label: "SBS" },
   { value: "WHITE_BACK_DUPLEX", label: "White Back Duplex" },
   { value: "GREY_BACK_DUPLEX", label: "Grey Back Duplex" },
-  { value: "ART_PAPER", label: "Art Paper" },
-  { value: "ART_CARD", label: "Art Card" },
+  { value: "ART_PAPER", label: "Art Paper (90-170 GSM)" },
+  { value: "ART_CARD", label: "Art Card (170-350 GSM)" },
 ];
 const laminationOptions = [
   ["GLOSSY", "Glossy"],
   ["MATT", "Matt"],
   ["THERMAL", "Thermal"],
   ["VELVET", "Velvet"],
-  ["THREE_D_HOLOGRAPHIC", "3D Holographic"],
   ["GOLD_FOIL_MATT", "Gold Foil Lamination (Matt)"],
   ["GOLD_FOIL_GLOSSY", "Gold Foil Lamination (Glossy)"],
 ] as const;
@@ -147,10 +146,10 @@ export function ProductionCostingForm({
   const [dimensionUnit, setDimensionUnit] = useState<DimensionUnit>(initialDimensionUnit);
   const previousInitialDimensionUnit = useRef(initialDimensionUnit);
   const [paper, setPaper] = useState(initialPaper);
-  const [side, setSide] = useState<"SINGLE_SIDE" | "BOTH_SIDES">("SINGLE_SIDE");
+  const [side, setSide] = useState<"NONE" | "SINGLE_SIDE" | "BOTH_SIDES">("SINGLE_SIDE");
   const [laminations, setLaminations] = useState<string[]>([]);
   const [laminationDoubleSide, setLaminationDoubleSide] = useState(false);
-  const [hotFoiling, setHotFoiling] = useState({ required: false, length: "", breadth: "", positiveRequired: false, blockRequired: false });
+  const [hotFoiling, setHotFoiling] = useState({ required: false, length: "", breadth: "", blockRequired: false, blockType: "" as "" | "SMALL" | "BIG" });
   const [hybridUv, setHybridUv] = useState({ required: false, blanketRequired: false, plateRequired: false });
   const [spotUv, setSpotUv] = useState({ required: false, positiveRequired: false, frameRequired: false });
   const [varnishRequired, setVarnishRequired] = useState(false);
@@ -262,7 +261,7 @@ export function ProductionCostingForm({
           setSide("SINGLE_SIDE");
           setLaminations([]);
           setLaminationDoubleSide(false);
-          setHotFoiling({ required: false, length: "", breadth: "", positiveRequired: false, blockRequired: false });
+          setHotFoiling({ required: false, length: "", breadth: "", blockRequired: false, blockType: "" });
           setHybridUv({ required: false, blanketRequired: false, plateRequired: false });
           setSpotUv({ required: false, positiveRequired: false, frameRequired: false });
           setVarnishRequired(false);
@@ -299,8 +298,8 @@ export function ProductionCostingForm({
           required: treatment?.hotFoiling?.required ?? false,
           length: treatment?.hotFoiling?.length === undefined ? "" : String(treatment.hotFoiling.length),
           breadth: treatment?.hotFoiling?.breadth === undefined ? "" : String(treatment.hotFoiling.breadth),
-          positiveRequired: treatment?.hotFoiling?.positiveRequired ?? false,
           blockRequired: treatment?.hotFoiling?.blockRequired ?? false,
+          blockType: treatment?.hotFoiling?.blockType ?? "",
         });
         setHybridUv({
           required: treatment?.hybridUv?.required ?? false,
@@ -362,6 +361,7 @@ export function ProductionCostingForm({
   if (hotFoiling.required) {
     if (!isPositiveNumber(hotFoiling.length)) missingFields.push("foiling length");
     if (!isPositiveNumber(hotFoiling.breadth)) missingFields.push("foiling breadth");
+    if (hotFoiling.blockRequired && !hotFoiling.blockType) missingFields.push("hot foiling block type");
   }
   if (corrosion.required && !corrosion.type) {
     missingFields.push("corrosion type");
@@ -386,7 +386,7 @@ export function ProductionCostingForm({
     ),
     [],
     [],
-    missingFields.filter((field) => field.startsWith("foiling ") || field === "corrosion type"),
+    missingFields.filter((field) => field.startsWith("foiling ") || field === "hot foiling block type" || field === "corrosion type"),
     missingFields.filter((field) => field === "die complexity" || field === "die type"),
     missingFields.filter((field) => field.startsWith("PVC/PET ")),
     canSelectUplift && !selectedUpliftId ? ["selling-price slab"] : [],
@@ -462,8 +462,8 @@ export function ProductionCostingForm({
                 breadth: Number(hotFoiling.breadth),
               }
             : {}),
-          positiveRequired: hotFoiling.positiveRequired,
           blockRequired: hotFoiling.blockRequired,
+          ...(hotFoiling.blockRequired ? { blockType: hotFoiling.blockType } : {}),
         },
         hybridUv,
         spotUv,
@@ -633,6 +633,7 @@ export function ProductionCostingForm({
         <Panel title="Printing" detail="The machine and chargeable slab are selected automatically. Both-side printing costs twice the single-side rate.">
           <Field label="Printing side">
             <select value={side} onChange={(event) => setSide(event.target.value as typeof side)} className={controlClass}>
+              <option value="NONE">None</option>
               <option value="SINGLE_SIDE">Single side</option>
               <option value="BOTH_SIDES">Both sides</option>
             </select>
@@ -661,8 +662,14 @@ export function ProductionCostingForm({
                 {hotFoiling.required && <div className="grid gap-4 sm:grid-cols-2">
                   <NumberField label={`Foiling length (${dimensionUnitShortLabel(dimensionUnit)})`} value={hotFoiling.length} onChange={(length) => setHotFoiling({ ...hotFoiling, length })} required />
                   <NumberField label={`Foiling breadth (${dimensionUnitShortLabel(dimensionUnit)})`} value={hotFoiling.breadth} onChange={(breadth) => setHotFoiling({ ...hotFoiling, breadth })} required />
-                  <Check label="Positive required" checked={hotFoiling.positiveRequired} onChange={(positiveRequired) => setHotFoiling({ ...hotFoiling, positiveRequired })} />
-                  <Check label="Block required" checked={hotFoiling.blockRequired} onChange={(blockRequired) => setHotFoiling({ ...hotFoiling, blockRequired })} />
+                  <Check label="Block required" checked={hotFoiling.blockRequired} onChange={(blockRequired) => setHotFoiling({ ...hotFoiling, blockRequired, blockType: blockRequired ? hotFoiling.blockType : "" })} />
+                  {hotFoiling.blockRequired && <Field label="Block type">
+                    <select value={hotFoiling.blockType} onChange={(event) => setHotFoiling({ ...hotFoiling, blockType: event.target.value as "" | "SMALL" | "BIG" })} className={controlClass}>
+                      <option value="">Select block type</option>
+                      <option value="SMALL">Small</option>
+                      <option value="BIG">Big</option>
+                    </select>
+                  </Field>}
                 </div>}
               </ConditionalSection>
               <ConditionalSection title="Hybrid UV" checked={hybridUv.required} onChange={(required) => setHybridUv({ ...hybridUv, required })}>
@@ -677,7 +684,6 @@ export function ProductionCostingForm({
                   <Check label="Frame required" checked={spotUv.frameRequired} onChange={(frameRequired) => setSpotUv({ ...spotUv, frameRequired })} />
                 </div>}
               </ConditionalSection>
-              {options?.varnishEnabled && <Check label="Varnish required" checked={varnishRequired} onChange={setVarnishRequired} />}
             </div>
           </Panel>
           <Panel title="Corrosion" detail="Corrosion is configured separately from the primary treatments.">
@@ -699,9 +705,9 @@ export function ProductionCostingForm({
             <Field label="Die complexity">
               <select value={complexity} onChange={(event) => setComplexity(event.target.value)} className={controlClass}>
                 <option value="">Select complexity</option>
-                <option value="LESS_TECHNICAL">Less Technical</option>
-                <option value="TECHNICAL">Technical</option>
-                <option value="MORE_TECHNICAL">More Technical</option>
+                <option value="LESS_TECHNICAL">Easy</option>
+                <option value="TECHNICAL">Medium</option>
+                <option value="MORE_TECHNICAL">Hard</option>
               </select>
             </Field>
             <div />
@@ -736,7 +742,7 @@ export function ProductionCostingForm({
                   <EnumSelect label="Material" value={item.material} options={[["PVC_150_MICRON", "PVC 150 Micron"], ["PVC_250_MICRON", "PVC 250 Micron"], ["PET_250_MICRON", "PET 250 Micron"], ["PET_300_MICRON", "PET 300 Micron"]]} onChange={(material) => updatePvc(index, { material: material as PvcEntry["material"] })} />
                   <NumberField label={`Length (${dimensionUnitShortLabel(dimensionUnit)})`} value={item.length} onChange={(length) => updatePvc(index, { length })} required />
                   <NumberField label={`Breadth (${dimensionUnitShortLabel(dimensionUnit)})`} value={item.breadth} onChange={(breadth) => updatePvc(index, { breadth })} required />
-                  <NumberField label="Number of sides" value={item.sides} onChange={(sides) => updatePvc(index, { sides })} required integer />
+                  <NumberField label="Number of window" value={item.sides} onChange={(sides) => updatePvc(index, { sides })} required integer />
                   <button type="button" aria-label={`Remove material ${index + 1}`} onClick={() => setPvcPet((items) => items.filter((_, itemIndex) => itemIndex !== index))} className="grid size-9 place-items-center rounded-md text-slate-500 hover:bg-red-50 hover:text-red-600"><Trash2 size={15} /></button>
                 </div>
               ))}
@@ -773,7 +779,7 @@ export function ProductionCostingForm({
               <ReviewLine label="Selling-price slab" value={upliftOptions.find((option) => option.id === selectedUpliftId)?.name ?? "Administrator default"} />
               <ReviewLine label="Paper" value={`${paper.length || "—"} × ${paper.breadth || "—"} in · ${paper.gsm || "—"} GSM`} />
               <ReviewLine label="Production" value={`${paper.sheets || "—"} sheets · ${paper.totalBoxes || "—"} total boxes`} />
-              <ReviewLine label="Printing side" value={side === "SINGLE_SIDE" ? "Single side" : "Both sides"} />
+              <ReviewLine label="Printing side" value={side === "NONE" ? "None" : side === "SINGLE_SIDE" ? "Single side" : "Both sides"} />
               <ReviewLine label="Pricing version" value={options?.configurationVersion ? `v${options.configurationVersion}` : "Not published"} />
             </dl>
             <p className="mt-4 rounded-md bg-slate-50 p-3 text-[11px] leading-5 text-slate-600">

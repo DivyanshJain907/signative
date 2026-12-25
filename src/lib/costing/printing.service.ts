@@ -1,5 +1,5 @@
 import { CostingRuleError } from "@/lib/costing/errors";
-import { requireRate } from "@/lib/costing/decimal";
+import { decimal, requireRate } from "@/lib/costing/decimal";
 import type { CostingInput, PricingConfiguration } from "@/types/costing";
 
 export function chargeablePrintingSheets(
@@ -17,6 +17,10 @@ export function calculatePrinting(
   input: CostingInput["printing"],
   pricing: PricingConfiguration,
 ) {
+  if (input.side === "NONE") {
+    return { cost: decimal(0), machineId: null, chargeableSheets: 0, side: input.side };
+  }
+
   const machine = pricing.printing.machines
     .filter((candidate) => {
       const direct =

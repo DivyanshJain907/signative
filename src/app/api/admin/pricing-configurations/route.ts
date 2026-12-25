@@ -61,6 +61,39 @@ function cleanConfigurationForAdmin(configuration: unknown) {
   }
 
   cleaned.carriage = {};
+
+  const rawTreatment = cleaned.treatment;
+  if (
+    typeof rawTreatment === "object" &&
+    rawTreatment !== null &&
+    !Array.isArray(rawTreatment)
+  ) {
+    const treatment = { ...(rawTreatment as Record<string, unknown>) };
+    const rawHotFoiling = treatment.hotFoiling;
+    if (
+      typeof rawHotFoiling === "object" &&
+      rawHotFoiling !== null &&
+      !Array.isArray(rawHotFoiling)
+    ) {
+      const hotFoiling = { ...(rawHotFoiling as Record<string, unknown>) };
+      delete hotFoiling.positiveCharge;
+      delete hotFoiling.zincBlockRatePerSquareInch;
+      delete hotFoiling.blockCreationCharge;
+      const rawBlockCharges = hotFoiling.blockCharges;
+      hotFoiling.blockCharges = {
+        SMALL: null,
+        BIG: null,
+        ...(typeof rawBlockCharges === "object" &&
+        rawBlockCharges !== null &&
+        !Array.isArray(rawBlockCharges)
+          ? rawBlockCharges
+          : {}),
+      };
+      treatment.hotFoiling = hotFoiling;
+    }
+    cleaned.treatment = treatment;
+  }
+
   return cleaned;
 }
 

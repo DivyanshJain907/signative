@@ -6,7 +6,6 @@ export const DEFAULT_PRICING_CONFIGURATION: PricingConfiguration = {
   currency: "INR",
   reviewNotes: [
     "Printing machine rate slabs and the Cake Box, Pastry Box, Carry Bag, Sandwich Box, and Serving Tray presets must be imported from the workbook.",
-    "3D Holographic lamination rate is missing and must be configured by an admin.",
     "Hybrid UV minimum charge behavior (workbook ₹1,800 versus owner-demonstrated ₹2,500) is unresolved; calculator blocks this option until an admin confirms a policy.",
     "Spot UV minimum charge behavior is unresolved; calculator blocks this option until an admin confirms a policy.",
     "Treatment combinations are not assumed. Admin must explicitly allow each combination.",
@@ -87,7 +86,6 @@ export const DEFAULT_PRICING_CONFIGURATION: PricingConfiguration = {
       MATT: 0.45,
       THERMAL: 0.67,
       VELVET: 2.6,
-      THREE_D_HOLOGRAPHIC: null,
       GOLD_FOIL_MATT: 2,
       GOLD_FOIL_GLOSSY: 1.4,
     },
@@ -97,9 +95,10 @@ export const DEFAULT_PRICING_CONFIGURATION: PricingConfiguration = {
     hotFoiling: {
       ratePerSquareInch: 0.0175,
       minimumProcessingCharge: 1500,
-      positiveCharge: 150,
-      zincBlockRatePerSquareInch: 12,
-      blockCreationCharge: 2000,
+      blockCharges: {
+        SMALL: null,
+        BIG: null,
+      },
     },
     hybridUv: {
       ratePerSquareInch: 0.7,
@@ -122,7 +121,7 @@ export const DEFAULT_PRICING_CONFIGURATION: PricingConfiguration = {
       fixedAdjustment: 0,
     },
     varnish: {
-      enabled: true,
+      enabled: false,
       ratePerSquareInch: 0.0017,
     },
   },
@@ -175,7 +174,6 @@ export const DEFAULT_PRICING_CONFIGURATION: PricingConfiguration = {
   labourAndJsc: {
     enabled: false,
     labourFixedCharge: null,
-    jscFixedCharge: null,
   },
   sellingPrice: {
     upliftSlabs: [],

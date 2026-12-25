@@ -85,7 +85,7 @@ function ProductionSpecifications({ specifications }: { specifications: Record<s
     : [];
   const paperTypeLabels: Record<string, string> = {
     SBS: "SBS", WHITE_BACK_DUPLEX: "White back duplex", GREY_BACK_DUPLEX: "Grey back duplex",
-    ART_PAPER: "Art paper", ART_CARD: "Art card",
+    ART_PAPER: "Art Paper (90-170 GSM)", ART_CARD: "Art Card (170-350 GSM)",
   };
   const materialLabels: Record<string, string> = {
     PVC_150_MICRON: "PVC 150 micron", PVC_250_MICRON: "PVC 250 micron",
@@ -113,7 +113,7 @@ function ProductionSpecifications({ specifications }: { specifications: Record<s
         <SpecLine label="Paper weight" value={paper?.gsm ? `${paper.gsm} GSM` : "Not specified"} />
         <SpecLine label="Sheets" value={paper?.numberOfSheets === undefined ? "Not specified" : String(paper.numberOfSheets)} />
         <SpecLine label="Total boxes" value={paper?.totalBoxes === undefined ? "Not specified" : String(paper.totalBoxes)} />
-        <SpecLine label="Printing" value={readableEnum(printing?.side, { SINGLE_SIDE: "Single side", BOTH_SIDES: "Both sides" })} />
+        <SpecLine label="Printing" value={readableEnum(printing?.side, { NONE: "None", SINGLE_SIDE: "Single side", BOTH_SIDES: "Both sides" })} />
         <SpecLine label="Lamination" value={Array.isArray(specifications.laminations) && specifications.laminations.length ? specifications.laminations.map((item) => readableEnum(item, { GLOSSY: "Gloss", MATT: "Matt", THERMAL: "Thermal", VELVET: "Velvet", THREE_D_HOLOGRAPHIC: "3D holographic", GOLD_FOIL_MATT: "Gold foil matt", GOLD_FOIL_GLOSSY: "Gold foil gloss" })).join(", ") : "None"} />
         <SpecLine label="Lamination sides" value={specifications.laminationDoubleSide === true ? "Both sides" : "Single side"} />
       </dl>
@@ -124,12 +124,12 @@ function ProductionSpecifications({ specifications }: { specifications: Record<s
         <SpecLine label="Selected treatments" value={activeTreatments.length ? activeTreatments.join(", ") : "None"} />
         {hotFoiling?.required === true && <>
           <SpecLine label="Foiling area" value={hotFoiling.length && hotFoiling.breadth ? `${hotFoiling.length} × ${hotFoiling.breadth} inches` : "Not specified"} />
-          <SpecLine label="Foiling positive / block" value={`${yesNo(hotFoiling.positiveRequired)} positive · ${yesNo(hotFoiling.blockRequired)} block`} />
+          <SpecLine label="Block type" value={hotFoiling.blockRequired === true ? readableEnum(hotFoiling.blockType, { SMALL: "Small", BIG: "Big" }) : "Not required"} />
         </>}
         {hybridUv?.required === true && <SpecLine label="Hybrid UV extras" value={`${yesNo(hybridUv.blanketRequired)} blanket · ${yesNo(hybridUv.plateRequired)} plate`} />}
         {spotUv?.required === true && <SpecLine label="Spot UV extras" value={`${yesNo(spotUv.positiveRequired)} positive · ${yesNo(spotUv.frameRequired)} frame`} />}
         <SpecLine label="Corrosion" value={corrosion?.required === true ? readableEnum(corrosion.type, { WHITE: "White", BROWN: "Brown" }) : "Not required"} />
-        <SpecLine label="Die-cutting complexity" value={readableEnum(dieCutting?.complexity, { LESS_TECHNICAL: "Less technical", TECHNICAL: "Technical", MORE_TECHNICAL: "More technical" })} />
+        <SpecLine label="Die-cutting complexity" value={readableEnum(dieCutting?.complexity, { LESS_TECHNICAL: "Easy", TECHNICAL: "Medium", MORE_TECHNICAL: "Hard" })} />
         <SpecLine label="New die" value={dieCutting?.newDieRequired === true ? readableEnum(dieCutting.dieType, { NORMAL: "Normal", HARD: "Hard" }) : "Not required"} />
         <SpecLine label="Emboss block" value={yesNo(dieCutting?.embossBlockRequired)} />
       </dl>

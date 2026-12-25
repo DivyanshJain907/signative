@@ -43,13 +43,11 @@ export function calculateJobCost(
   const carriage = calculateCarriage(input.paper);
 
   let labour = decimal(0);
-  let jsc = decimal(0);
   if (pricing.labourAndJsc.enabled) {
     labour = requireRate(
       pricing.labourAndJsc.labourFixedCharge,
       "Admin-enabled labour",
     );
-    jsc = requireRate(pricing.labourAndJsc.jscFixedCharge, "Admin-enabled JSC");
   }
 
   const moduleCosts = {
@@ -65,7 +63,6 @@ export function calculateJobCost(
     pvcPet: pvcPet.cost,
     carriage,
     labour,
-    jsc,
   };
   const total = Object.values(moduleCosts).reduce(
     (sum, moduleCost) => sum.plus(moduleCost),

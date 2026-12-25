@@ -170,30 +170,21 @@ export function calculateTreatments(
     processing = DecimalMax(processing, minimum);
 
     let hotFoilTotal = processing;
-    if (input.hotFoiling.positiveRequired) {
+    if (input.hotFoiling.blockRequired) {
+      const blockType = input.hotFoiling.blockType;
+      if (!blockType) {
+        throw new CostingRuleError(
+          "Select a hot foiling block type.",
+          "INVALID_COSTING_INPUT",
+          400,
+        );
+      }
       hotFoilTotal = hotFoilTotal.plus(
         requireRate(
-          pricing.treatment.hotFoiling.positiveCharge,
-          "Hot foiling positive",
+          pricing.treatment.hotFoiling.blockCharges[blockType],
+          `Hot foiling ${blockType.toLowerCase()} block`,
         ),
       );
-    }
-    if (input.hotFoiling.blockRequired) {
-      hotFoilTotal = hotFoilTotal
-        .plus(
-          area.mul(
-            requireRate(
-              pricing.treatment.hotFoiling.zincBlockRatePerSquareInch,
-              "Zinc block",
-            ),
-          ),
-        )
-        .plus(
-          requireRate(
-            pricing.treatment.hotFoiling.blockCreationCharge,
-            "Hot foiling one-time block creation",
-          ),
-        );
     }
     costs.hotFoiling = hotFoilTotal.toString();
     total = total.plus(hotFoilTotal);

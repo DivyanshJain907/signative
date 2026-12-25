@@ -33,14 +33,13 @@ export async function GET() {
         "MATT",
         "THERMAL",
         "VELVET",
-        "THREE_D_HOLOGRAPHIC",
         "GOLD_FOIL_MATT",
         "GOLD_FOIL_GLOSSY",
       ],
-      treatmentOptions: ["HOT_FOILING", "HYBRID_UV", "SPOT_UV", "VARNISH"],
+      treatmentOptions: ["HOT_FOILING", "HYBRID_UV", "SPOT_UV"],
       corrosionOptions: ["WHITE", "BROWN"],
       dieComplexities: ["LESS_TECHNICAL", "TECHNICAL", "MORE_TECHNICAL"],
-      varnishEnabled: config.treatment.varnish.enabled,
+      varnishEnabled: false,
       warning: null,
     });
   } catch (error) {

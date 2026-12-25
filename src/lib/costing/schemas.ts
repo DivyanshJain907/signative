@@ -77,9 +77,10 @@ export const pricingConfigurationSchema = z.object({
     hotFoiling: z.object({
       ratePerSquareInch: optionalRate,
       minimumProcessingCharge: optionalRate,
-      positiveCharge: optionalRate,
-      zincBlockRatePerSquareInch: optionalRate,
-      blockCreationCharge: optionalRate,
+      blockCharges: z.object({
+        SMALL: optionalRate.default(null),
+        BIG: optionalRate.default(null),
+      }).default({ SMALL: null, BIG: null }),
     }),
     hybridUv: z.object({
       ratePerSquareInch: optionalRate,
@@ -151,7 +152,6 @@ export const pricingConfigurationSchema = z.object({
   labourAndJsc: z.object({
     enabled: z.boolean(),
     labourFixedCharge: optionalRate,
-    jscFixedCharge: optionalRate,
   }),
   sellingPrice: z.object({
     upliftSlabs: z.array(z.object({
@@ -193,7 +193,7 @@ export const costingInputSchema = z
       paperType: paperTypeSchema,
     }),
     printing: z.object({
-      side: z.enum(["SINGLE_SIDE", "BOTH_SIDES"]),
+      side: z.enum(["NONE", "SINGLE_SIDE", "BOTH_SIDES"]),
     }),
     laminations: z.array(z.enum([
       "GLOSSY",
@@ -208,8 +208,8 @@ export const costingInputSchema = z
     treatment: z.object({
       hotFoiling: requiredChoice.extend({
         ...optionalDimension.shape,
-        positiveRequired: z.boolean().default(false),
         blockRequired: z.boolean().default(false),
+        blockType: z.enum(["SMALL", "BIG"]).optional(),
       }),
       hybridUv: requiredChoice.extend({
         blanketRequired: z.boolean().default(false),
@@ -255,6 +255,9 @@ export const costingInputSchema = z
       }
       if (!input.treatment.hotFoiling.breadth) {
         context.addIssue({ code: "custom", path: ["treatment", "hotFoiling", "breadth"], message: "Foiling breadth is required." });
+      }
+      if (input.treatment.hotFoiling.blockRequired && !input.treatment.hotFoiling.blockType) {
+        context.addIssue({ code: "custom", path: ["treatment", "hotFoiling", "blockType"], message: "Select a hot foiling block type." });
       }
     }
     if (input.corrosion.required && !input.corrosion.type) {

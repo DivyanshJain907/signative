@@ -6,6 +6,16 @@ import { useState } from "react";
 
 type PathPart = string | number;
 
+const hiddenPricingPaths = new Set([
+  "lamination.rates.THREE_D_HOLOGRAPHIC",
+  "treatment.varnish",
+  "labourAndJsc",
+]);
+
+function isHiddenPricingPath(path: PathPart[]) {
+  return hiddenPricingPaths.has(path.join("."));
+}
+
 const fieldClass =
   "mt-1 h-9 w-full rounded-md border border-slate-300 bg-white px-2.5 text-xs outline-none focus:border-[#527b8d]";
 
@@ -14,6 +24,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function labelFor(value: string) {
+  const customLabels: Record<string, string> = {
+    LESS_TECHNICAL: "Easy",
+    TECHNICAL: "Medium",
+    MORE_TECHNICAL: "Hard",
+    ART_PAPER: "Art Paper (90-170 GSM)",
+    ART_CARD: "Art Card (170-350 GSM)",
+  };
+  if (customLabels[value]) return customLabels[value];
   return value
     .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
     .replaceAll("_", " ")
@@ -271,6 +289,7 @@ export function ConfigurationFields({
 
   if (isRecord(value)) {
     const entries = Object.entries(value);
+    const visibleEntries = entries.filter(([key]) => !isHiddenPricingPath([...path, key]));
     const isRoot = path.length === 0;
     const canAddRecordEntry =
       path.join(".") === "lamination.rates" ||
@@ -278,12 +297,12 @@ export function ConfigurationFields({
     if (canAddRecordEntry) {
       return (
         <div className="space-y-2">
-          {entries.map(([key, rate]) => (
+          {visibleEntries.map(([key, rate]) => (
             <DynamicRateEntry
               key={key}
               entryKey={key}
               rate={rate}
-              existingKeys={entries.map(([entryKey]) => entryKey)}
+              existingKeys={visibleEntries.map(([entryKey]) => entryKey)}
               onRename={(nextKey) => {
                 const next = { ...value, [nextKey]: value[key] };
                 delete next[key];
@@ -315,7 +334,7 @@ export function ConfigurationFields({
 
     const content = (
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {entries.map(([key, child]) => {
+        {visibleEntries.map(([key, child]) => {
           const childPath = [...path, key];
           if (isRecord(child) || Array.isArray(child)) {
             return <ConfigurationFields key={key} value={child} path={childPath} onChange={onChange} />;
