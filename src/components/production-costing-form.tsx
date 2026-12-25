@@ -93,7 +93,7 @@ type PvcEntry = {
 };
 type Options = { presets: ProductPreset[]; configurationVersion: number | null; varnishEnabled: boolean; warning?: string | null };
 
-const steps = ["Paper", "Printing", "Lamination", "Treatment", "Die cutting", "Pasting", "Selling-price uplift slabs", "Final cost"];
+const steps = ["Paper", "Printing", "Lamination", "Treatments", "Corrosion", "Die cutting", "Pasting", "Selling-price uplift slabs", "Final cost"];
 const paperTypes: Array<{ value: PaperType; label: string }> = [
   { value: "SBS", label: "SBS" },
   { value: "WHITE_BACK_DUPLEX", label: "White Back Duplex" },
@@ -386,7 +386,8 @@ export function ProductionCostingForm({
     ),
     [],
     [],
-    missingFields.filter((field) => field.startsWith("foiling ") || field === "hot foiling block type" || field === "corrosion type"),
+    missingFields.filter((field) => field.startsWith("foiling ") || field === "hot foiling block type"),
+    missingFields.filter((field) => field === "corrosion type"),
     missingFields.filter((field) => field === "die complexity" || field === "die type"),
     missingFields.filter((field) => field.startsWith("PVC/PET ")),
     canSelectUplift && !selectedUpliftId ? ["selling-price slab"] : [],
@@ -588,7 +589,7 @@ export function ProductionCostingForm({
                 type="button"
                 onClick={() => setStep(index)}
                 aria-current={step === index ? "step" : undefined}
-                className={`rounded-md border px-3 py-2.5 text-left transition ${complete ? "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100" : "border-red-300 bg-red-50 text-red-800 hover:bg-red-100"} ${step === index ? "ring-2 ring-[#214f66]/20" : ""}`}
+                className={`rounded-md border px-3 py-2.5 text-left transition ${step === index ? "border-amber-500 bg-amber-100 text-amber-950" : complete ? "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100" : "border-red-300 bg-red-50 text-red-800 hover:bg-red-100"}`}
               >
                 <span className="block text-[10px] font-semibold uppercase tracking-wide">Step {index + 1}</span>
                 <span className="mt-0.5 block text-xs font-semibold">{label}</span>
@@ -656,9 +657,9 @@ export function ProductionCostingForm({
 
       {step === 3 && (
         <div className="space-y-4">
-          <Panel title="Treatments" detail="Combine treatments only when the administrator has configured that combination.">
+          <Panel title="Treatments" detail="Hot foiling can be combined with Spot UV. Hybrid UV cannot be combined with another treatment.">
             <div className="space-y-5">
-              <ConditionalSection title="Hot foiling" checked={hotFoiling.required} onChange={(required) => setHotFoiling({ ...hotFoiling, required })}>
+              <ConditionalSection title="Hot foiling" checked={hotFoiling.required} disabled={!hotFoiling.required && hybridUv.required} onChange={(required) => setHotFoiling({ ...hotFoiling, required })}>
                 {hotFoiling.required && <div className="grid gap-4 sm:grid-cols-2">
                   <NumberField label={`Foiling length (${dimensionUnitShortLabel(dimensionUnit)})`} value={hotFoiling.length} onChange={(length) => setHotFoiling({ ...hotFoiling, length })} required />
                   <NumberField label={`Foiling breadth (${dimensionUnitShortLabel(dimensionUnit)})`} value={hotFoiling.breadth} onChange={(breadth) => setHotFoiling({ ...hotFoiling, breadth })} required />
@@ -672,13 +673,13 @@ export function ProductionCostingForm({
                   </Field>}
                 </div>}
               </ConditionalSection>
-              <ConditionalSection title="Hybrid UV" checked={hybridUv.required} onChange={(required) => setHybridUv({ ...hybridUv, required })}>
+              <ConditionalSection title="Hybrid UV" checked={hybridUv.required} disabled={!hybridUv.required && (hotFoiling.required || spotUv.required)} onChange={(required) => setHybridUv({ ...hybridUv, required })}>
                 {hybridUv.required && <div className="grid gap-3 sm:grid-cols-2">
                   <Check label="Blanket required" checked={hybridUv.blanketRequired} onChange={(blanketRequired) => setHybridUv({ ...hybridUv, blanketRequired })} />
                   <Check label="Plate required" checked={hybridUv.plateRequired} onChange={(plateRequired) => setHybridUv({ ...hybridUv, plateRequired })} />
                 </div>}
               </ConditionalSection>
-              <ConditionalSection title="Spot UV" checked={spotUv.required} onChange={(required) => setSpotUv({ ...spotUv, required })}>
+              <ConditionalSection title="Spot UV" checked={spotUv.required} disabled={!spotUv.required && hybridUv.required} onChange={(required) => setSpotUv({ ...spotUv, required })}>
                 {spotUv.required && <div className="grid gap-3 sm:grid-cols-2">
                   <Check label="Positive required" checked={spotUv.positiveRequired} onChange={(positiveRequired) => setSpotUv({ ...spotUv, positiveRequired })} />
                   <Check label="Frame required" checked={spotUv.frameRequired} onChange={(frameRequired) => setSpotUv({ ...spotUv, frameRequired })} />
@@ -686,20 +687,23 @@ export function ProductionCostingForm({
               </ConditionalSection>
             </div>
           </Panel>
-          <Panel title="Corrosion" detail="Corrosion is configured separately from the primary treatments.">
-            <Check label="Corrosion required" checked={corrosion.required} onChange={(required) => setCorrosion({ ...corrosion, required, type: required ? corrosion.type : "" })} />
-            {corrosion.required && <Field label="Corrosion type">
-              <select value={corrosion.type} onChange={(event) => setCorrosion({ ...corrosion, type: event.target.value as typeof corrosion.type })} className={controlClass}>
-                <option value="">Select type</option>
-                <option value="WHITE">White corrosion</option>
-                <option value="BROWN">Brown corrosion</option>
-              </select>
-            </Field>}
-          </Panel>
         </div>
       )}
 
       {step === 4 && (
+        <Panel title="Corrosion" detail="Corrosion is configured separately from the primary treatments.">
+          <Check label="Corrosion required" checked={corrosion.required} onChange={(required) => setCorrosion({ ...corrosion, required, type: required ? corrosion.type : "" })} />
+          {corrosion.required && <Field label="Corrosion type">
+            <select value={corrosion.type} onChange={(event) => setCorrosion({ ...corrosion, type: event.target.value as typeof corrosion.type })} className={controlClass}>
+              <option value="">Select type</option>
+              <option value="WHITE">White corrosion</option>
+              <option value="BROWN">Brown corrosion</option>
+            </select>
+          </Field>}
+        </Panel>
+      )}
+
+      {step === 5 && (
         <Panel title="Die cutting and embossing" detail="Die cutting uses slab-rounded impressions after the configured buffer. Embossing production uses the actual sheet count.">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Die complexity">
@@ -725,7 +729,7 @@ export function ProductionCostingForm({
         </Panel>
       )}
 
-      {step === 5 && (
+      {step === 6 && (
         <div className="space-y-4">
           <Panel title="Pasting" detail="Rates are applied to total boxes. Window pasting is multiplied by the total PVC/PET side count when materials are selected. The fixed box and window size options are labeled in inches.">
           <div className="grid gap-4 sm:grid-cols-2">
@@ -752,7 +756,7 @@ export function ProductionCostingForm({
         </div>
       )}
 
-      {step === 6 && (
+      {step === 7 && (
         <Panel title="Selling-price uplift slabs" detail="Choose the administrator-configured uplift slab for this quotation.">
           {canSelectUplift ? (
             <Field label="Selling-price uplift slab">
@@ -771,7 +775,7 @@ export function ProductionCostingForm({
         </Panel>
       )}
 
-      {step === 7 && (
+      {step === 8 && (
         <div className="space-y-4">
           <Panel title="Review" detail="The full costing is calculated on the server and visible only to administrators.">
             <dl className="grid gap-3 text-xs sm:grid-cols-2">
@@ -875,10 +879,10 @@ function Check({ label, checked, onChange, disabled = false }: { label: string; 
   </label>;
 }
 
-function ConditionalSection({ title, checked, onChange, children }: { title: string; checked: boolean; onChange: (checked: boolean) => void; children: ReactNode }) {
+function ConditionalSection({ title, checked, disabled = false, onChange, children }: { title: string; checked: boolean; disabled?: boolean; onChange: (checked: boolean) => void; children: ReactNode }) {
   return <fieldset className="rounded-md border border-slate-200 p-3">
     <legend className="px-1 text-xs font-semibold text-slate-800">{title}</legend>
-    <Check label="Required" checked={checked} onChange={onChange} />
+    <Check label="Required" checked={checked} disabled={disabled} onChange={onChange} />
     {checked && <div className="mt-3 border-t border-slate-100 pt-3">{children}</div>}
   </fieldset>;
 }

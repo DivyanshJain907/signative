@@ -96,7 +96,7 @@ function formattedDimensions(form: DraftForm) {
 }
 
 const draftStorageKey = "signative:quotation-draft:v1";
-const steps = ["Client", "Product", "Paper", "Printing", "Lamination", "Treatment", "Die cutting", "Pasting", "Selling-price uplift slabs", "Final cost"];
+const steps = ["Client", "Product", "Paper", "Printing", "Lamination", "Treatment", "Corrosion", "Die cutting", "Pasting", "Selling-price uplift slabs", "Final cost"];
 const inputClass =
   "mt-1.5 h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm outline-none focus:border-[#527b8d]";
 
@@ -325,7 +325,7 @@ export function QuotationForm({
       </header>
       <Feedback error={error} success={success} />
 
-      <nav className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-10" aria-label="Quotation creation progress">
+      <nav className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-11" aria-label="Quotation creation progress">
         {steps.map((label, index) => {
           const completed = index < step;
           return (
@@ -335,7 +335,7 @@ export function QuotationForm({
               disabled={index >= 2 && !quotationId}
               onClick={() => setStep(index)}
               aria-current={step === index ? "step" : undefined}
-              className={`rounded-md border px-3 py-3 text-left ${completed ? "border-emerald-600 bg-emerald-600 text-white" : "border-red-300 bg-red-50 text-red-700"} disabled:cursor-not-allowed disabled:opacity-60`}
+              className={`rounded-md border px-3 py-3 text-left ${step === index ? "border-amber-500 bg-amber-100 text-amber-950" : completed ? "border-emerald-600 bg-emerald-600 text-white" : "border-red-300 bg-red-50 text-red-700"} disabled:cursor-not-allowed disabled:opacity-60`}
             >
               <span className="block text-[10px] font-semibold uppercase tracking-wide">Step {index + 1}</span>
               <span className="mt-0.5 block text-xs font-semibold">{label}</span>

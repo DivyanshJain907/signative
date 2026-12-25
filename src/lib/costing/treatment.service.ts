@@ -90,7 +90,14 @@ function assertCombinationsAllowed(
   allowed: TreatmentName[][],
 ) {
   if (selected.length < 2) return;
+  if (selected.includes("HYBRID_UV")) {
+    throw new CostingRuleError(
+      "Hybrid UV cannot be combined with another treatment.",
+      "INCOMPATIBLE_TREATMENTS",
+    );
+  }
   const permittedPairs = new Set<string>();
+  permittedPairs.add(["HOT_FOILING", "SPOT_UV"].sort().join("|"));
   for (const combination of allowed) {
     for (let first = 0; first < combination.length; first += 1) {
       for (let second = first + 1; second < combination.length; second += 1) {

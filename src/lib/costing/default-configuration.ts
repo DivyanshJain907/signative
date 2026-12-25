@@ -91,7 +91,7 @@ export const DEFAULT_PRICING_CONFIGURATION: PricingConfiguration = {
     },
   },
   treatment: {
-    allowedCombinations: [],
+    allowedCombinations: [["HOT_FOILING", "SPOT_UV"]],
     hotFoiling: {
       ratePerSquareInch: 0.0175,
       minimumProcessingCharge: 1500,
