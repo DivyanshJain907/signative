@@ -193,8 +193,10 @@ export function ProductionCostingForm({
     }));
     setHotFoiling((current) => ({
       ...current,
-      length: convertDimensionForDisplay(current.length, previousUnit, initialDimensionUnit),
-      breadth: convertDimensionForDisplay(current.breadth, previousUnit, initialDimensionUnit),
+      patches: current.patches.map((patch) => ({
+        length: convertDimensionForDisplay(patch.length, previousUnit, initialDimensionUnit),
+        breadth: convertDimensionForDisplay(patch.breadth, previousUnit, initialDimensionUnit),
+      })),
     }));
     setPvcPet((current) => current.map((material) => ({
       ...material,
@@ -421,8 +423,10 @@ export function ProductionCostingForm({
     }));
     setHotFoiling((current) => ({
       ...current,
-      length: convertDimensionForDisplay(current.length, dimensionUnit, nextUnit),
-      breadth: convertDimensionForDisplay(current.breadth, dimensionUnit, nextUnit),
+      patches: current.patches.map((patch) => ({
+        length: convertDimensionForDisplay(patch.length, dimensionUnit, nextUnit),
+        breadth: convertDimensionForDisplay(patch.breadth, dimensionUnit, nextUnit),
+      })),
     }));
     setPvcPet((current) => current.map((material) => ({
       ...material,
