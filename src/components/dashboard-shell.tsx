@@ -4,7 +4,6 @@ import {
   Activity,
   Archive,
   BarChart3,
-  Box,
   Building2,
   ChartNoAxesCombined,
   FilePlus2,
@@ -20,6 +19,7 @@ import {
 } from "lucide-react";
 import { signOut } from "next-auth/react";
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import type { UserRole } from "@/types/domain";
@@ -71,21 +71,21 @@ export function DashboardShell({
       <Link
         href={role === "ADMIN" ? "/admin" : "/employee"}
         prefetch={false}
-        className="flex h-[76px] items-center gap-3 border-b border-slate-200 px-6"
+        className="flex h-[88px] shrink-0 flex-col items-center justify-center gap-1 border-b border-slate-200 px-6"
       >
-        <span className="grid size-9 place-items-center rounded-lg bg-[#214f66] text-white">
-          <Box size={19} strokeWidth={1.8} />
-        </span>
-        <span>
-          <span className="block text-[15px] font-bold tracking-[0.12em] text-slate-900">
-            SIGNATIVE
-          </span>
-          <span className="block text-[10px] uppercase tracking-[0.15em] text-slate-500">
-            {role === "ADMIN" ? "Administration" : "Quotation workspace"}
-          </span>
+        <Image
+          src="/logo.png"
+          alt="SIGNATIVE Shop"
+          width={160}
+          height={40}
+          className="h-auto w-[160px] max-w-full object-contain"
+          priority
+        />
+        <span className="block text-center text-[10px] uppercase tracking-[0.15em] text-slate-500">
+          {role === "ADMIN" ? "Administration" : "Quotation workspace"}
         </span>
       </Link>
-      <nav className="flex-1 space-y-1 px-3 py-5" aria-label="Main navigation">
+      <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-5" aria-label="Main navigation">
         <p className="mb-3 px-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">
           Workspace
         </p>
@@ -111,7 +111,7 @@ export function DashboardShell({
           );
         })}
       </nav>
-      <div className="border-t border-slate-200 p-4">
+      <div className="shrink-0 border-t border-slate-200 p-4">
         <div className="flex items-center gap-3 rounded-md bg-slate-50 p-3">
           <div className="grid size-9 shrink-0 place-items-center rounded-full bg-[#dce7ec] text-xs font-bold text-[#214f66]">
             {name.slice(0, 1).toUpperCase()}
