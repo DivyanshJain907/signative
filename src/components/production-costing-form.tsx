@@ -60,6 +60,12 @@ type AdminCostingResult = {
   moduleCosts: Record<string, string>;
   totalJobCost: string;
   pricingVersion: number;
+  metrics?: {
+    printingMachineId?: string | null;
+    chargeablePrintingSheets?: number;
+    dieCuttingImpressions?: number;
+    chargeableDieCuttingImpressions?: number;
+  };
 };
 type ProductPreset = {
   id: string;
@@ -521,6 +527,7 @@ export function ProductionCostingForm({
           moduleCosts: body.moduleCosts,
           totalJobCost: body.totalJobCost,
           pricingVersion: body.pricingVersion,
+          metrics: body.metrics,
         });
       }
       const finalResponse = await fetch(`/api/quotations/${quoteToFinalize._id}/finalize`, {
@@ -544,6 +551,80 @@ export function ProductionCostingForm({
     }
   }
 
+  function costingDetail(name: string) {
+    const unit = dimensionUnitShortLabel(dimensionUnit);
+    const paperTypeLabel = paperTypes.find((item) => item.value === paper.paperType)?.label ?? paper.paperType;
+    const laminationLabels: Record<string, string> = {
+      GLOSSY: "Glossy",
+      MATT: "Matt",
+      THERMAL: "Thermal",
+      VELVET: "Velvet",
+      GOLD_FOIL_MATT: "Gold foil matt",
+      GOLD_FOIL_GLOSSY: "Gold foil gloss",
+    };
+    const treatmentDetails = [
+      hotFoiling.required
+        ? `Hot foiling · ${hotFoiling.patches.length} patch${hotFoiling.patches.length === 1 ? "" : "es"}${hotFoiling.blockRequired ? ` · ${hotFoiling.blockType === "SMALL" ? "Small" : "Big"} block` : ""}`
+        : "",
+      hybridUv.required ? `Hybrid UV${hybridUv.blanketRequired ? " · blanket" : ""}${hybridUv.plateRequired ? " · plate" : ""}` : "",
+      spotUv.required ? `Spot UV${spotUv.positiveRequired ? " · positive" : ""}${spotUv.frameRequired ? " · frame" : ""}` : "",
+    ].filter(Boolean);
+    const pastingLabels: Record<string, string> = {
+      THREE_TO_FIVE_INCH: "3–5 inch window",
+      SIX_TO_TEN_INCH: "6–10 inch window",
+      AUTOMATIC: "Automatic side",
+      MANUAL: "Manual side",
+      FOUR_TO_SEVEN_INCH: "4–7 inch bottom",
+      EIGHT_TO_TWELVE_INCH: "8–12 inch bottom",
+    };
+
+    switch (name) {
+      case "paper":
+        return `${paper.length} × ${paper.breadth} ${unit} · ${paper.gsm} GSM · ${paperTypeLabel} · ${paper.sheets} sheets`;
+      case "printing":
+        if (side === "NONE") return "Not required";
+        return [
+          side === "SINGLE_SIDE" ? "Single side" : "Both sides",
+          adminCostingResult?.metrics?.printingMachineId ? `Machine ${adminCostingResult.metrics.printingMachineId}` : "",
+          adminCostingResult?.metrics?.chargeablePrintingSheets ? `${adminCostingResult.metrics.chargeablePrintingSheets} chargeable sheets` : "",
+        ].filter(Boolean).join(" · ");
+      case "lamination":
+        return laminations.length
+          ? `${laminations.map((item) => laminationLabels[item] ?? item).join(", ")} · ${laminationDoubleSide ? "Both sides" : "Single side"}`
+          : "None selected";
+      case "treatment":
+        return treatmentDetails.join("; ") || "None selected";
+      case "corrosion":
+        return corrosion.required ? `${corrosion.type === "WHITE" ? "White" : "Brown"} corrosion` : "Not required";
+      case "dieMaking":
+        return newDie.required ? `New ${newDie.type === "NORMAL" ? "normal" : "hard"} die` : "No new die";
+      case "dieCutting":
+        return [
+          complexity === "LESS_TECHNICAL" ? "Easy" : complexity === "TECHNICAL" ? "Medium" : "Hard",
+          adminCostingResult?.metrics?.dieCuttingImpressions ? `${adminCostingResult.metrics.dieCuttingImpressions} impressions` : "",
+          adminCostingResult?.metrics?.chargeableDieCuttingImpressions ? `${adminCostingResult.metrics.chargeableDieCuttingImpressions} chargeable` : "",
+        ].filter(Boolean).join(" · ");
+      case "embossing":
+        return embossBlockRequired ? "Emboss block required" : "No emboss block";
+      case "pasting":
+        return [pasting.window, pasting.side, pasting.bottom, pasting.sideTape]
+          .filter((item) => item !== "NONE")
+          .map((item) => pastingLabels[item] ?? item)
+          .join(" · ") || "None selected";
+      case "pvcPet":
+        return pvcPet
+          .filter((item) => item.length && item.breadth)
+          .map((item) => `${item.material.replaceAll("_", " ")} ${item.length} × ${item.breadth} ${unit} · ${item.sides} window${item.sides === "1" ? "" : "s"}`)
+          .join("; ") || "None selected";
+      case "carriage":
+        return `Inbound carriage · ${paper.totalBoxes} boxes`;
+      case "labour":
+        return "Configured fixed labour charge";
+      default:
+        return "—";
+    }
+  }
+
   return (
     <section className="mx-auto max-w-5xl space-y-5">
       {!embedded && !finalizedStatus && (
@@ -555,22 +636,105 @@ export function ProductionCostingForm({
       )}
       <Feedback error={error} success={success} />
       {role === "ADMIN" && adminCostingResult && (
-        <section className="rounded-lg border border-[#b8cbd4] bg-white p-5" aria-live="polite">
-          <div className="flex flex-wrap items-start justify-between gap-3">
+        <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm" aria-live="polite">
+          <header className="flex flex-wrap items-center justify-between gap-3 bg-[#214f66] px-5 py-4 text-white sm:px-6">
             <div>
-              <h2 className="text-sm font-semibold text-slate-900">Detailed costing</h2>
-              <p className="mt-1 text-xs text-slate-500">Internal cost breakdown · Pricing v{adminCostingResult.pricingVersion}</p>
+              <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-white/70">Cost summary</p>
+              <h2 className="mt-1 text-base font-semibold">Detailed costing</h2>
             </div>
-            <p className="text-sm font-semibold text-[#214f66]">Total job cost: {formatSellingPrice(adminCostingResult.totalJobCost)}</p>
+            <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-[11px] font-semibold">Pricing v{adminCostingResult.pricingVersion}</span>
+          </header>
+          <div className="p-3 sm:p-5">
+            <div className="overflow-x-auto rounded-lg border border-slate-200">
+              <table className="w-full min-w-[620px] border-collapse text-left text-xs">
+              <thead className="bg-slate-50 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">
+                <tr>
+                  <th scope="col" className="px-4 py-3.5">Process</th>
+                  <th scope="col" className="px-4 py-3.5">Details</th>
+                  <th scope="col" className="px-4 py-3.5 text-right">Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                {Object.entries(adminCostingResult.moduleCosts).map(([name, amount], index) => {
+                  const zeroAmount = Number(amount) === 0;
+                  const labels: Record<string, string> = {
+                    paper: "Paper",
+                    printing: "Printing",
+                    lamination: "Lamination",
+                    treatment: "Treatment",
+                    corrosion: "Corrosion",
+                    dieMaking: "Die making",
+                    dieCutting: "Die cutting",
+                    embossing: "Embossing",
+                    pasting: "Pasting",
+                    pvcPet: "PVC / PET",
+                    carriage: "Carriage",
+                    labour: "Labour",
+                  };
+                  return (
+                    <tr key={name} className={`border-t border-slate-100 transition-colors ${index % 2 === 0 ? "bg-white hover:bg-slate-50" : "bg-rose-50/60 hover:bg-rose-100/70"} ${zeroAmount ? "text-slate-400" : "text-slate-800"}`}>
+                      <th scope="row" className={`px-4 py-3.5 font-semibold ${zeroAmount ? "text-slate-400" : "text-slate-800"}`}>{labels[name] ?? name}</th>
+                      <td className={`max-w-xl px-4 py-3.5 leading-5 ${zeroAmount ? "text-slate-400" : "text-slate-500"}`}>{costingDetail(name)}</td>
+                      <td className={`whitespace-nowrap px-4 py-3.5 text-right font-semibold tabular-nums ${zeroAmount ? "text-slate-400" : "text-slate-900"}`}>
+                        {formatSellingPrice(amount)}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+              <tfoot className="border-t-2 border-[#c9d9e0] bg-[#edf4f6]">
+                <tr>
+                  <th scope="row" colSpan={2} className="px-4 py-4 text-sm font-bold text-slate-900">Total job cost</th>
+                  <td className="whitespace-nowrap px-4 py-4 text-right text-base font-bold tabular-nums text-[#214f66]">{formatSellingPrice(adminCostingResult.totalJobCost)}</td>
+                </tr>
+              </tfoot>
+              </table>
+            </div>
           </div>
-          <dl className="mt-4 grid gap-x-6 sm:grid-cols-2 lg:grid-cols-3">
-            {Object.entries(adminCostingResult.moduleCosts).map(([name, amount]) => (
-              <div key={name} className="flex justify-between gap-3 border-t border-slate-100 py-2 text-xs">
-                <dt className="capitalize text-slate-600">{name.replaceAll(/([A-Z])/g, " $1")}</dt>
-                <dd className="font-medium tabular-nums text-slate-900">{formatSellingPrice(amount)}</dd>
-              </div>
-            ))}
-          </dl>
+        </section>
+      )}
+      {role === "EMPLOYEE" && finalizedStatus && (
+        <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm" aria-label="Selected production details">
+          <header className="bg-[#214f66] px-5 py-4 text-white sm:px-6">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-white/70">Quotation specifications</p>
+            <h2 className="mt-1 text-base font-semibold">Selected production details</h2>
+          </header>
+          <div className="p-3 sm:p-5">
+            <div className="overflow-x-auto rounded-lg border border-slate-200">
+              <table className="w-full min-w-[520px] border-collapse text-left text-xs">
+                <thead className="bg-slate-50 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">
+                  <tr>
+                    <th scope="col" className="px-4 py-3.5">Process</th>
+                    <th scope="col" className="px-4 py-3.5">Selected details</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {[
+                    ["paper", "Paper"],
+                    ["printing", "Printing"],
+                    ["lamination", "Lamination"],
+                    ["treatment", "Treatment"],
+                    ["corrosion", "Corrosion"],
+                    ["dieMaking", "Die making"],
+                    ["dieCutting", "Die cutting"],
+                    ["embossing", "Embossing"],
+                    ["pasting", "Pasting"],
+                    ["pvcPet", "PVC / PET"],
+                    ["carriage", "Carriage"],
+                  ].map(([name, label], index) => {
+                    const detail = costingDetail(name);
+                    const notSelected = ["None selected", "Not required", "No new die", "No emboss block"].includes(detail);
+                    return (
+                      <tr key={name} className={`border-t border-slate-100 ${index % 2 === 0 ? "bg-white" : "bg-rose-50/60"}`}>
+                        <th scope="row" className={`px-4 py-3.5 font-semibold ${notSelected ? "text-slate-400" : "text-slate-800"}`}>{label}</th>
+                        <td className={`px-4 py-3.5 leading-5 ${notSelected ? "text-slate-400" : "text-slate-600"}`}>{detail}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
         </section>
       )}
       {options?.warning && <Notice>{options.warning}</Notice>}

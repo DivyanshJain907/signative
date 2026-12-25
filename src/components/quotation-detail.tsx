@@ -23,6 +23,7 @@ type QuotationDetailRecord = {
     totalJobCostExact?: string;
     moduleCosts?: Record<string, string>;
     pricingVersion?: number;
+    calculationMetrics?: Record<string, unknown>;
   };
   sellingPriceSnapshot?: {
     upliftSlabName?: string;
@@ -51,6 +52,21 @@ const money = (value: string | undefined) =>
 
 type SpecificationRecord = Record<string, unknown>;
 
+const moduleCostLabels: Record<string, string> = {
+  paper: "Paper",
+  printing: "Printing",
+  lamination: "Lamination",
+  treatment: "Treatment",
+  corrosion: "Corrosion",
+  dieMaking: "Die making",
+  dieCutting: "Die cutting",
+  embossing: "Embossing",
+  pasting: "Pasting",
+  pvcPet: "PVC / PET",
+  carriage: "Carriage",
+  labour: "Labour",
+};
+
 function asRecord(value: unknown): SpecificationRecord | undefined {
   return value && typeof value === "object" && !Array.isArray(value)
     ? (value as SpecificationRecord)
@@ -67,93 +83,135 @@ function yesNo(value: unknown) {
 }
 
 function SpecLine({ label, value }: { label: string; value: string }) {
-  return <div className="flex justify-between gap-4 border-b border-slate-100 pb-2 last:border-0"><dt className="text-slate-500">{label}</dt><dd className="text-right font-medium text-slate-800">{value}</dd></div>;
+  return <tr className="odd:bg-rose-50/50 even:bg-white">
+    <th scope="row" className="w-1/3 px-3 py-2.5 text-left font-medium text-slate-500 sm:px-4">{label}</th>
+    <td className="px-3 py-2.5 text-right font-medium text-slate-800 sm:px-4">{value}</td>
+  </tr>;
 }
 
-function ProductionSpecifications({ specifications }: { specifications: Record<string, unknown> }) {
+function KeyValueTable({ rows }: { rows: Array<{ label: string; value?: string }> }) {
+  return <div className="mt-4 overflow-hidden rounded-lg border border-slate-200">
+    <table className="w-full text-xs">
+      <tbody className="divide-y divide-slate-100">
+        {rows.map(({ label, value }) => <SpecLine key={label} label={label} value={value || "—"} />)}
+      </tbody>
+    </table>
+  </div>;
+}
+
+function costingModuleDetail(
+  specifications: Record<string, unknown> | undefined,
+  metrics: Record<string, unknown> | undefined,
+  module: string,
+) {
+  if (!specifications) return "Not specified";
   const paper = asRecord(specifications.paper);
   const printing = asRecord(specifications.printing);
   const treatment = asRecord(specifications.treatment);
   const hotFoiling = asRecord(treatment?.hotFoiling);
-  const foilPatchRecords = Array.isArray(hotFoiling?.patches)
-    ? hotFoiling.patches.map(asRecord).filter((patch): patch is SpecificationRecord => Boolean(patch))
-    : [];
-  const foilUnit = specifications.dimensionUnit === "CENTIMETERS"
-    ? "cm"
-    : specifications.dimensionUnit === "MILLIMETERS"
-      ? "mm"
-      : "in";
-  const foilAreas = foilPatchRecords.length
-    ? foilPatchRecords.map((patch, index) => `Patch ${index + 1}: ${patch.length} × ${patch.breadth} ${foilUnit}`).join("; ")
-    : hotFoiling?.length && hotFoiling.breadth
-      ? `${hotFoiling.length} × ${hotFoiling.breadth} ${foilUnit}`
-      : "Not specified";
   const hybridUv = asRecord(treatment?.hybridUv);
   const spotUv = asRecord(treatment?.spotUv);
   const corrosion = asRecord(specifications.corrosion);
   const dieCutting = asRecord(specifications.dieCutting);
   const pasting = asRecord(specifications.pasting);
-  const materials = Array.isArray(specifications.pvcPet)
-    ? specifications.pvcPet.map(asRecord).filter((item): item is SpecificationRecord => Boolean(item))
-    : [];
-  const paperTypeLabels: Record<string, string> = {
-    SBS: "SBS", WHITE_BACK_DUPLEX: "White back duplex", GREY_BACK_DUPLEX: "Grey back duplex",
-    ART_PAPER: "Art Paper (90-170 GSM)", ART_CARD: "Art Card (170-350 GSM)",
+  const unit = specifications.dimensionUnit === "CENTIMETERS"
+    ? "cm"
+    : specifications.dimensionUnit === "MILLIMETERS"
+      ? "mm"
+      : "in";
+  const metric = (key: string) => {
+    const value = metrics?.[key];
+    return typeof value === "string" || typeof value === "number" ? String(value) : "";
   };
-  const materialLabels: Record<string, string> = {
-    PVC_150_MICRON: "PVC 150 micron", PVC_250_MICRON: "PVC 250 micron",
-    PET_250_MICRON: "PET 250 micron", PET_300_MICRON: "PET 300 micron",
-  };
-  const activeTreatments = [
-    hotFoiling?.required === true && "Hot foiling",
-    hybridUv?.required === true && "Hybrid UV",
-    spotUv?.required === true && "Spot UV",
-    treatment?.varnishRequired === true && "Varnish",
-  ].filter((item): item is string => Boolean(item));
-  const activePasting = [
-    ["Window pasting", pasting?.window, { NONE: "Not required", THREE_TO_FIVE_INCH: "3–5 inch window", SIX_TO_TEN_INCH: "6–10 inch window" }],
-    ["Side pasting", pasting?.side, { NONE: "Not required", AUTOMATIC: "Automatic", MANUAL: "Manual" }],
-    ["Bottom pasting", pasting?.bottom, { NONE: "Not required", FOUR_TO_SEVEN_INCH: "4–7 inch box", EIGHT_TO_TWELVE_INCH: "8–12 inch box" }],
-    ["Side-tape pasting", pasting?.sideTape, { NONE: "Not required", THREE_TO_FIVE_INCH: "3–5 inch joint", SIX_TO_TEN_INCH: "6–10 inch joint" }],
-  ] as const;
 
-  return <div className="mt-4 space-y-5">
-    <div>
-      <h3 className="text-xs font-semibold text-slate-700">Paper and printing</h3>
-      <dl className="mt-3 grid gap-3 text-xs sm:grid-cols-2">
-        <SpecLine label="Paper size" value={paper?.length && paper?.breadth ? `${paper.length} × ${paper.breadth} inches` : "Not specified"} />
-        <SpecLine label="Paper type" value={readableEnum(paper?.paperType, paperTypeLabels)} />
-        <SpecLine label="Paper weight" value={paper?.gsm ? `${paper.gsm} GSM` : "Not specified"} />
-        <SpecLine label="Sheets" value={paper?.numberOfSheets === undefined ? "Not specified" : String(paper.numberOfSheets)} />
-        <SpecLine label="Total boxes" value={paper?.totalBoxes === undefined ? "Not specified" : String(paper.totalBoxes)} />
-        <SpecLine label="Printing" value={readableEnum(printing?.side, { NONE: "None", SINGLE_SIDE: "Single side", BOTH_SIDES: "Both sides" })} />
-        <SpecLine label="Lamination" value={Array.isArray(specifications.laminations) && specifications.laminations.length ? specifications.laminations.map((item) => readableEnum(item, { GLOSSY: "Gloss", MATT: "Matt", THERMAL: "Thermal", VELVET: "Velvet", THREE_D_HOLOGRAPHIC: "3D holographic", GOLD_FOIL_MATT: "Gold foil matt", GOLD_FOIL_GLOSSY: "Gold foil gloss" })).join(", ") : "None"} />
-        <SpecLine label="Lamination sides" value={specifications.laminationDoubleSide === true ? "Both sides" : "Single side"} />
-      </dl>
-    </div>
-    <div>
-      <h3 className="text-xs font-semibold text-slate-700">Treatments and finishing</h3>
-      <dl className="mt-3 grid gap-3 text-xs sm:grid-cols-2">
-        <SpecLine label="Selected treatments" value={activeTreatments.length ? activeTreatments.join(", ") : "None"} />
-        {hotFoiling?.required === true && <>
-          <SpecLine label="Foil patches" value={foilAreas} />
-          <SpecLine label="Block type" value={hotFoiling.blockRequired === true ? readableEnum(hotFoiling.blockType, { SMALL: "Small", BIG: "Big" }) : "Not required"} />
-        </>}
-        {hybridUv?.required === true && <SpecLine label="Hybrid UV extras" value={`${yesNo(hybridUv.blanketRequired)} blanket · ${yesNo(hybridUv.plateRequired)} plate`} />}
-        {spotUv?.required === true && <SpecLine label="Spot UV extras" value={`${yesNo(spotUv.positiveRequired)} positive · ${yesNo(spotUv.frameRequired)} frame`} />}
-        <SpecLine label="Corrosion" value={corrosion?.required === true ? readableEnum(corrosion.type, { WHITE: "White", BROWN: "Brown" }) : "Not required"} />
-        <SpecLine label="Die-cutting complexity" value={readableEnum(dieCutting?.complexity, { LESS_TECHNICAL: "Easy", TECHNICAL: "Medium", MORE_TECHNICAL: "Hard" })} />
-        <SpecLine label="New die" value={dieCutting?.newDieRequired === true ? readableEnum(dieCutting.dieType, { NORMAL: "Normal", HARD: "Hard" }) : "Not required"} />
-        <SpecLine label="Emboss block" value={yesNo(dieCutting?.embossBlockRequired)} />
-      </dl>
-    </div>
-    <div>
-      <h3 className="text-xs font-semibold text-slate-700">Pasting and PVC / PET</h3>
-      <dl className="mt-3 grid gap-3 text-xs sm:grid-cols-2">
-        {activePasting.map(([label, value, labels]) => <SpecLine key={label} label={label} value={readableEnum(value, labels)} />)}
-      </dl>
-      {materials.length ? <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[480px] text-left text-xs"><thead className="text-slate-500"><tr><th className="py-2 pr-3 font-medium">Material</th><th className="py-2 pr-3 font-medium">Size</th><th className="py-2 font-medium">Sides</th></tr></thead><tbody className="divide-y divide-slate-100 text-slate-700">{materials.map((item, index) => <tr key={index}><td className="py-2 pr-3 font-medium">{readableEnum(item.material, materialLabels)}</td><td className="py-2 pr-3">{String(item.length ?? "Not specified")} × {String(item.breadth ?? "Not specified")} inches</td><td className="py-2">{String(item.sides ?? "Not specified")}</td></tr>)}</tbody></table></div> : <p className="mt-3 text-xs text-slate-500">No PVC / PET material selected.</p>}
-    </div>
+  switch (module) {
+    case "paper":
+      return paper?.length && paper.breadth
+        ? `${paper.length} × ${paper.breadth} ${unit} · ${paper.gsm ?? "—"} GSM · ${readableEnum(paper.paperType, { SBS: "SBS", WHITE_BACK_DUPLEX: "White back duplex", GREY_BACK_DUPLEX: "Grey back duplex", ART_PAPER: "Art Paper (90-170 GSM)", ART_CARD: "Art Card (170-350 GSM)" })} · ${paper.numberOfSheets ?? "—"} sheets`
+        : "Paper specifications not available";
+    case "printing": {
+      if (printing?.side === "NONE") return "Not required";
+      return [
+        readableEnum(printing?.side, { SINGLE_SIDE: "Single side", BOTH_SIDES: "Both sides" }),
+        metric("printingMachineId") ? `Machine ${metric("printingMachineId")}` : "",
+        metric("chargeablePrintingSheets") ? `${metric("chargeablePrintingSheets")} chargeable sheets` : "",
+      ].filter(Boolean).join(" · ");
+    }
+    case "lamination":
+      return Array.isArray(specifications.laminations) && specifications.laminations.length
+        ? `${specifications.laminations.map((item) => readableEnum(item, { GLOSSY: "Gloss", MATT: "Matt", THERMAL: "Thermal", VELVET: "Velvet", GOLD_FOIL_MATT: "Gold foil matt", GOLD_FOIL_GLOSSY: "Gold foil gloss" })).join(", ")} · ${specifications.laminationDoubleSide === true ? "Both sides" : "Single side"}`
+        : "None selected";
+    case "treatment": {
+      const patches = Array.isArray(hotFoiling?.patches) ? hotFoiling.patches : [];
+      const patchDetails = patches.map(asRecord).filter((patch): patch is SpecificationRecord => Boolean(patch)).map((patch, index) => `Patch ${index + 1}: ${patch.length} × ${patch.breadth} ${unit}`).join(", ") || (hotFoiling?.length && hotFoiling.breadth ? `Patch 1: ${hotFoiling.length} × ${hotFoiling.breadth} ${unit}` : "");
+      const selected = [
+        hotFoiling?.required === true ? `Hot foiling · ${patchDetails || "1 patch"}${hotFoiling.blockRequired === true ? ` · ${readableEnum(hotFoiling.blockType, { SMALL: "Small", BIG: "Big" })} block` : ""}` : "",
+        hybridUv?.required === true ? `Hybrid UV${hybridUv.blanketRequired === true ? " · blanket" : ""}${hybridUv.plateRequired === true ? " · plate" : ""}` : "",
+        spotUv?.required === true ? `Spot UV${spotUv.positiveRequired === true ? " · positive" : ""}${spotUv.frameRequired === true ? " · frame" : ""}` : "",
+      ].filter(Boolean);
+      return selected.join("; ") || "None selected";
+    }
+    case "corrosion":
+      return corrosion?.required === true ? readableEnum(corrosion.type, { WHITE: "White corrosion", BROWN: "Brown corrosion" }) : "Not required";
+    case "dieMaking":
+      return dieCutting?.newDieRequired === true ? `New ${readableEnum(dieCutting.dieType, { NORMAL: "normal", HARD: "hard" })} die` : "No new die";
+    case "dieCutting":
+      return `${readableEnum(dieCutting?.complexity, { LESS_TECHNICAL: "Easy", TECHNICAL: "Medium", MORE_TECHNICAL: "Hard" })}${metric("dieCuttingImpressions") ? ` · ${metric("dieCuttingImpressions")} impressions` : ""}${metric("chargeableDieCuttingImpressions") ? ` · ${metric("chargeableDieCuttingImpressions")} chargeable` : ""}`;
+    case "embossing":
+      return dieCutting?.embossBlockRequired === true ? "Emboss block required" : "No emboss block";
+    case "pasting": {
+      const fields: Array<[unknown, Record<string, string>]> = [
+        [pasting?.window, { THREE_TO_FIVE_INCH: "3–5 inch window", SIX_TO_TEN_INCH: "6–10 inch window" }],
+        [pasting?.side, { AUTOMATIC: "Automatic side", MANUAL: "Manual side" }],
+        [pasting?.bottom, { FOUR_TO_SEVEN_INCH: "4–7 inch bottom", EIGHT_TO_TWELVE_INCH: "8–12 inch bottom" }],
+        [pasting?.sideTape, { THREE_TO_FIVE_INCH: "3–5 inch tape", SIX_TO_TEN_INCH: "6–10 inch tape" }],
+      ];
+      return fields.map(([value, labels]) => typeof value === "string" ? labels[value] : undefined).filter(Boolean).join(" · ") || "None selected";
+    }
+    case "pvcPet": {
+      const materials = Array.isArray(specifications.pvcPet) ? specifications.pvcPet.map(asRecord).filter((item): item is SpecificationRecord => Boolean(item)) : [];
+      return materials.map((item) => `${readableEnum(item.material, { PVC_150_MICRON: "PVC 150 micron", PVC_250_MICRON: "PVC 250 micron", PET_250_MICRON: "PET 250 micron", PET_300_MICRON: "PET 300 micron" })} · ${item.length ?? "—"} × ${item.breadth ?? "—"} ${unit} · ${item.sides ?? "—"} windows`).join("; ") || "None selected";
+    }
+    case "carriage":
+      return `${paper?.totalBoxes ?? "—"} total boxes`;
+    case "labour":
+      return "Configured fixed labour charge";
+    default:
+      return "—";
+  }
+}
+
+function ProductionSpecifications({ specifications }: { specifications: Record<string, unknown> }) {
+  const rows = [
+    ["paper", "Paper"],
+    ["printing", "Printing"],
+    ["lamination", "Lamination"],
+    ["treatment", "Treatment"],
+    ["corrosion", "Corrosion"],
+    ["dieMaking", "Die making"],
+    ["dieCutting", "Die cutting"],
+    ["embossing", "Embossing"],
+    ["pasting", "Pasting"],
+    ["pvcPet", "PVC / PET"],
+    ["carriage", "Carriage"],
+  ];
+
+  return <div className="mt-4 overflow-x-auto rounded-lg border border-slate-200">
+    <table className="w-full min-w-[520px] text-left text-xs">
+      <thead className="bg-slate-50 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+        <tr><th scope="col" className="px-3 py-3 sm:px-4">Process</th><th scope="col" className="px-3 py-3 sm:px-4">Selected details</th></tr>
+      </thead>
+      <tbody className="divide-y divide-slate-100">
+        {rows.map(([name, label], index) => {
+          const detail = costingModuleDetail(specifications, undefined, name);
+          const notSelected = ["None selected", "Not required", "No new die", "No emboss block"].includes(detail);
+          return <tr key={name} className={index % 2 === 0 ? "bg-white" : "bg-rose-50/60"}>
+            <th scope="row" className={`px-3 py-3 text-left font-semibold sm:px-4 ${notSelected ? "text-slate-400" : "text-slate-800"}`}>{label}</th>
+            <td className={`px-3 py-3 leading-5 sm:px-4 ${notSelected ? "text-slate-400" : "text-slate-600"}`}>{detail}</td>
+          </tr>;
+        })}
+      </tbody>
+    </table>
   </div>;
 }
 
@@ -299,47 +357,59 @@ export function QuotationDetail({
       <div className="grid gap-5 lg:grid-cols-2">
         <section className="rounded-lg border border-slate-200 bg-white p-5">
           <h2 className="text-sm font-semibold text-slate-900">Client</h2>
-          <dl className="mt-4 grid gap-3 text-xs">
-            <DetailLine label="Name" value={quotation.client?.name} />
-            <DetailLine label="Salesperson" value={quotation.salesPersonName} />
-            <DetailLine label="Company" value={quotation.client?.companyName} />
-            <DetailLine label="Phone" value={quotation.client?.phone} />
-            <DetailLine label="Email" value={quotation.client?.email} />
-            <DetailLine label="Address" value={quotation.client?.address} />
-          </dl>
+          <KeyValueTable rows={[
+            { label: "Name", value: quotation.client?.name },
+            { label: "Salesperson", value: quotation.salesPersonName },
+            { label: "Company", value: quotation.client?.companyName },
+            { label: "Phone", value: quotation.client?.phone },
+            { label: "Email", value: quotation.client?.email },
+            { label: "Address", value: quotation.client?.address },
+          ]} />
         </section>
         <section className="rounded-lg border border-slate-200 bg-white p-5">
           <h2 className="text-sm font-semibold text-slate-900">Product</h2>
-          <dl className="mt-4 grid gap-3 text-xs">
-            <DetailLine label="Name" value={quotation.product?.name} />
-            <DetailLine label="Description" value={quotation.product?.description} />
-            <DetailLine label="Dimensions" value={quotation.product?.dimensions} />
-            {quotation.validUntil && <DetailLine label="Valid until" value={new Date(quotation.validUntil).toLocaleDateString("en-IN")} />}
-            {quotation.finalSellingPrice && <DetailLine label="Final selling price" value={money(quotation.finalSellingPrice)} />}
-          </dl>
+          <KeyValueTable rows={[
+            { label: "Name", value: quotation.product?.name },
+            { label: "Description", value: quotation.product?.description },
+            { label: "Dimensions", value: quotation.product?.dimensions },
+            ...(quotation.validUntil ? [{ label: "Valid until", value: new Date(quotation.validUntil).toLocaleDateString("en-IN") }] : []),
+            ...(quotation.finalSellingPrice ? [{ label: "Final selling price", value: money(quotation.finalSellingPrice) }] : []),
+          ]} />
           {quotation.notes && <p className="mt-4 border-t border-slate-100 pt-3 text-xs leading-5 text-slate-600">{quotation.notes}</p>}
         </section>
       </div>
 
-      <section className="rounded-lg border border-slate-200 bg-white p-5">
+      {role === "EMPLOYEE" && <section className="rounded-lg border border-slate-200 bg-white p-5">
         <h2 className="text-sm font-semibold text-slate-900">Production specifications</h2>
         {quotation.productionSpecifications ? (
           <ProductionSpecifications specifications={quotation.productionSpecifications} />
         ) : <p className="mt-2 text-xs text-slate-500">Production specifications have not been added.</p>}
-      </section>
+      </section>}
 
       {role === "ADMIN" && quotation.costingSnapshot && (
-        <section className="rounded-lg border border-amber-200 bg-amber-50 p-5">
-          <h2 className="text-sm font-semibold text-amber-950">Internal costing · administrator only</h2>
-          <div className="mt-4 grid gap-3 text-xs sm:grid-cols-3">
-            <DetailLine label="Total production cost" value={money(quotation.costingSnapshot.totalJobCostExact ?? quotation.costingSnapshot.totalJobCost)} />
-            <DetailLine label="Uplift slab" value={quotation.sellingPriceSnapshot?.upliftSlabName} />
-            <DetailLine label="Uplift percentage" value={quotation.sellingPriceSnapshot?.upliftPercentage === undefined ? undefined : `${quotation.sellingPriceSnapshot.upliftPercentage}%`} />
-            <DetailLine label="Selling price" value={money(quotation.sellingPriceSnapshot?.sellingPrice)} />
-            <DetailLine label="Profit amount" value={money(quotation.sellingPriceSnapshot?.profitAmount)} />
-            <DetailLine label="Pricing version" value={String(quotation.costingSnapshot.pricingVersion ?? "—")} />
-          </div>
-          {quotation.costingSnapshot.moduleCosts && <dl className="mt-4 grid gap-2 border-t border-amber-200 pt-4 sm:grid-cols-2">{Object.entries(quotation.costingSnapshot.moduleCosts).map(([name, value]) => <DetailLine key={name} label={name.replaceAll(/([A-Z])/g, " $1")} value={money(value)} />)}</dl>}
+        <section className="rounded-xl border border-rose-200 bg-white p-5 shadow-sm">
+          <h2 className="text-sm font-semibold text-rose-950">Internal costing · administrator only</h2>
+          <KeyValueTable rows={[
+            { label: "Total production cost", value: money(quotation.costingSnapshot.totalJobCostExact ?? quotation.costingSnapshot.totalJobCost) },
+            { label: "Uplift slab", value: quotation.sellingPriceSnapshot?.upliftSlabName },
+            { label: "Uplift percentage", value: quotation.sellingPriceSnapshot?.upliftPercentage === undefined ? undefined : `${quotation.sellingPriceSnapshot.upliftPercentage}%` },
+            { label: "Selling price", value: money(quotation.sellingPriceSnapshot?.sellingPrice) },
+            { label: "Profit amount", value: money(quotation.sellingPriceSnapshot?.profitAmount) },
+            { label: "Pricing version", value: String(quotation.costingSnapshot.pricingVersion ?? "—") },
+          ]} />
+          {quotation.costingSnapshot.moduleCosts && <div className="mt-4 overflow-x-auto border-t border-rose-100 pt-4">
+            <table className="w-full min-w-[620px] overflow-hidden rounded-lg border border-rose-200 text-xs">
+              <thead className="bg-rose-100/70 text-[10px] font-semibold uppercase tracking-wide text-rose-900"><tr><th scope="col" className="px-3 py-2.5 text-left">Process</th><th scope="col" className="px-3 py-2.5 text-left">Details</th><th scope="col" className="px-3 py-2.5 text-right">Amount</th></tr></thead>
+              <tbody className="divide-y divide-rose-100">{Object.entries(quotation.costingSnapshot.moduleCosts).map(([name, value], index) => {
+                const zeroAmount = Number(value) === 0;
+                return <tr key={name} className={`${index % 2 === 0 ? "bg-white" : "bg-rose-50/70"} ${zeroAmount ? "text-rose-300" : "text-slate-900"}`}>
+                  <th scope="row" className={`px-3 py-2.5 text-left font-semibold ${zeroAmount ? "text-rose-400" : "text-slate-900"}`}>{moduleCostLabels[name] ?? name}</th>
+                  <td className={`px-3 py-2.5 leading-5 ${zeroAmount ? "text-rose-400" : "text-slate-600"}`}>{costingModuleDetail(quotation.productionSpecifications, quotation.costingSnapshot.calculationMetrics, name)}</td>
+                  <td className={`whitespace-nowrap px-3 py-2.5 text-right font-semibold tabular-nums ${zeroAmount ? "text-rose-400" : "text-slate-900"}`}>{money(value)}</td>
+                </tr>;
+              })}</tbody>
+            </table>
+          </div>}
         </section>
       )}
 
@@ -375,15 +445,18 @@ export function QuotationDetail({
 
       <section className="rounded-lg border border-slate-200 bg-white p-5">
         <h2 className="text-sm font-semibold text-slate-900">Status history and revisions</h2>
-        <div className="mt-3 divide-y divide-slate-100">
-          {(quotation.statusHistory ?? []).map((event, index) => <div key={`${event.status}-${index}`} className="flex flex-wrap justify-between gap-2 py-2 text-xs"><span className="font-medium text-slate-700">{event.action}{event.reason ? ` · ${event.reason}` : ""}</span><span className="text-slate-500">{new Date(event.at).toLocaleString("en-IN")}</span></div>)}
-          {revisions.map((revision) => <div key={revision.revision} className="flex flex-wrap justify-between gap-2 py-2 text-xs"><span className="font-medium text-slate-700">Revision {revision.revision}: {revision.changeSummary} · {revision.quotationNumber}</span><span className="text-slate-500">{new Date(revision.createdAt).toLocaleDateString("en-IN")}</span></div>)}
+        <div className="mt-4 overflow-x-auto rounded-lg border border-slate-200">
+          <table className="w-full min-w-[480px] text-left text-xs">
+            <thead className="bg-slate-50 text-[10px] font-semibold uppercase tracking-wide text-slate-500"><tr><th scope="col" className="px-3 py-2.5 sm:px-4">Activity</th><th scope="col" className="px-3 py-2.5 text-right sm:px-4">Date</th></tr></thead>
+            <tbody className="divide-y divide-slate-100">
+              {(quotation.statusHistory ?? []).map((event, index) => <tr key={`${event.status}-${index}`} className={index % 2 === 0 ? "bg-white" : "bg-rose-50/50"}><td className="px-3 py-2.5 font-medium text-slate-700 sm:px-4">{event.action}{event.reason ? ` · ${event.reason}` : ""}</td><td className="whitespace-nowrap px-3 py-2.5 text-right text-slate-500 sm:px-4">{new Date(event.at).toLocaleString("en-IN")}</td></tr>)}
+              {revisions.map((revision, index) => <tr key={revision.revision} className={((quotation.statusHistory?.length ?? 0) + index) % 2 === 0 ? "bg-white" : "bg-rose-50/50"}><td className="px-3 py-2.5 font-medium text-slate-700 sm:px-4">Revision {revision.revision}: {revision.changeSummary} · {revision.quotationNumber}</td><td className="whitespace-nowrap px-3 py-2.5 text-right text-slate-500 sm:px-4">{new Date(revision.createdAt).toLocaleDateString("en-IN")}</td></tr>)}
+              {(quotation.statusHistory?.length ?? 0) + revisions.length === 0 && <tr><td colSpan={2} className="px-4 py-6 text-center text-slate-500">No history yet.</td></tr>}
+            </tbody>
+          </table>
         </div>
       </section>
     </section>
   );
 }
 
-function DetailLine({ label, value }: { label: string; value?: string }) {
-  return <div className="flex justify-between gap-4 border-b border-slate-100 pb-2 last:border-0"><dt className="text-slate-500">{label}</dt><dd className="text-right font-medium text-slate-800">{value || "—"}</dd></div>;
-}
