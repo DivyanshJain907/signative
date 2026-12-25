@@ -333,6 +333,7 @@ export function QuotationDetail({
   if (loading) return <p className="text-sm text-slate-500">Loading quotation…</p>;
   if (!quotation) return <p role="alert" className="text-sm text-red-700">{error || "Quotation not found."}</p>;
 
+  const costingSnapshot = quotation.costingSnapshot;
   const canDownload = ["APPROVED", "SENT_TO_CLIENT", "ACCEPTED", "DECLINED", "EXPIRED", "SENT"].includes(quotation.status);
   const canRevise = ["PENDING_APPROVAL", "APPROVED", "SENT_TO_CLIENT", "ACCEPTED"].includes(quotation.status);
 
@@ -386,25 +387,25 @@ export function QuotationDetail({
         ) : <p className="mt-2 text-xs text-slate-500">Production specifications have not been added.</p>}
       </section>}
 
-      {role === "ADMIN" && quotation.costingSnapshot && (
+      {role === "ADMIN" && costingSnapshot && (
         <section className="rounded-xl border border-rose-200 bg-white p-5 shadow-sm">
           <h2 className="text-sm font-semibold text-rose-950">Internal costing · administrator only</h2>
           <KeyValueTable rows={[
-            { label: "Total production cost", value: money(quotation.costingSnapshot.totalJobCostExact ?? quotation.costingSnapshot.totalJobCost) },
+            { label: "Total production cost", value: money(costingSnapshot.totalJobCostExact ?? costingSnapshot.totalJobCost) },
             { label: "Uplift slab", value: quotation.sellingPriceSnapshot?.upliftSlabName },
             { label: "Uplift percentage", value: quotation.sellingPriceSnapshot?.upliftPercentage === undefined ? undefined : `${quotation.sellingPriceSnapshot.upliftPercentage}%` },
             { label: "Selling price", value: money(quotation.sellingPriceSnapshot?.sellingPrice) },
             { label: "Profit amount", value: money(quotation.sellingPriceSnapshot?.profitAmount) },
-            { label: "Pricing version", value: String(quotation.costingSnapshot.pricingVersion ?? "—") },
+            { label: "Pricing version", value: String(costingSnapshot.pricingVersion ?? "—") },
           ]} />
-          {quotation.costingSnapshot.moduleCosts && <div className="mt-4 overflow-x-auto border-t border-rose-100 pt-4">
+          {costingSnapshot.moduleCosts && <div className="mt-4 overflow-x-auto border-t border-rose-100 pt-4">
             <table className="w-full min-w-[620px] overflow-hidden rounded-lg border border-rose-200 text-xs">
               <thead className="bg-rose-100/70 text-[10px] font-semibold uppercase tracking-wide text-rose-900"><tr><th scope="col" className="px-3 py-2.5 text-left">Process</th><th scope="col" className="px-3 py-2.5 text-left">Details</th><th scope="col" className="px-3 py-2.5 text-right">Amount</th></tr></thead>
-              <tbody className="divide-y divide-rose-100">{Object.entries(quotation.costingSnapshot.moduleCosts).map(([name, value], index) => {
+              <tbody className="divide-y divide-rose-100">{Object.entries(costingSnapshot.moduleCosts).map(([name, value], index) => {
                 const zeroAmount = Number(value) === 0;
                 return <tr key={name} className={`${index % 2 === 0 ? "bg-white" : "bg-rose-50/70"} ${zeroAmount ? "text-rose-300" : "text-slate-900"}`}>
                   <th scope="row" className={`px-3 py-2.5 text-left font-semibold ${zeroAmount ? "text-rose-400" : "text-slate-900"}`}>{moduleCostLabels[name] ?? name}</th>
-                  <td className={`px-3 py-2.5 leading-5 ${zeroAmount ? "text-rose-400" : "text-slate-600"}`}>{costingModuleDetail(quotation.productionSpecifications, quotation.costingSnapshot.calculationMetrics, name)}</td>
+                  <td className={`px-3 py-2.5 leading-5 ${zeroAmount ? "text-rose-400" : "text-slate-600"}`}>{costingModuleDetail(quotation.productionSpecifications, costingSnapshot.calculationMetrics, name)}</td>
                   <td className={`whitespace-nowrap px-3 py-2.5 text-right font-semibold tabular-nums ${zeroAmount ? "text-rose-400" : "text-slate-900"}`}>{money(value)}</td>
                 </tr>;
               })}</tbody>
