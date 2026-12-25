@@ -10,6 +10,7 @@ import { canAccessQuotation } from "@/lib/quotations/access";
 import { Client } from "@/models/Client";
 import { CompanySettings } from "@/models/CompanySettings";
 import { CostingSnapshotModel } from "@/models/costing/CostingSnapshot";
+import { PricingConfigurationModel } from "@/models/pricing/PricingConfiguration";
 import { Product } from "@/models/Product";
 import { Quotation } from "@/models/Quotation";
 import { User } from "@/models/User";
@@ -67,9 +68,39 @@ export async function GET(_request: Request, { params }: RouteContext) {
       detail.finalSellingPrice = quotation.finalSellingPrice;
     }
     if (actor.role === "ADMIN" && quotation.costingSnapshot) {
-      detail.costingSnapshot = await CostingSnapshotModel.findById(
+      const snapshot = await CostingSnapshotModel.findById(
         quotation.costingSnapshot,
       ).lean();
+      if (snapshot) {
+        const metrics =
+          snapshot.calculationMetrics &&
+          typeof snapshot.calculationMetrics === "object" &&
+          !Array.isArray(snapshot.calculationMetrics)
+            ? (snapshot.calculationMetrics as Record<string, unknown>)
+            : undefined;
+        const machineId = metrics?.printingMachineId;
+        let machineName: string | undefined;
+        if (typeof machineId === "string") {
+          const pricing = await PricingConfigurationModel.findById(
+            snapshot.pricingConfiguration,
+          )
+            .select("configuration")
+            .lean();
+          const configuration = pricing?.configuration as
+            | { printing?: { machines?: Array<{ id: string; name: string }> } }
+            | undefined;
+          machineName = configuration?.printing?.machines?.find(
+            (machine) => machine.id === machineId,
+          )?.name;
+        }
+        detail.costingSnapshot = {
+          ...snapshot,
+          calculationMetrics:
+            metrics && machineName
+              ? { ...metrics, printingMachineName: machineName }
+              : snapshot.calculationMetrics,
+        };
+      }
     }
     return NextResponse.json({ quotation: detail });
   } catch (error) {

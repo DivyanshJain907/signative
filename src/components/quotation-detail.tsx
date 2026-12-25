@@ -133,7 +133,9 @@ function costingModuleDetail(
       if (printing?.side === "NONE") return "Not required";
       return [
         readableEnum(printing?.side, { SINGLE_SIDE: "Single side", BOTH_SIDES: "Both sides" }),
-        metric("printingMachineId") ? `Machine ${metric("printingMachineId")}` : "",
+        metric("printingMachineName") || metric("printingMachineId")
+          ? `Machine ${metric("printingMachineName") || metric("printingMachineId")}`
+          : "",
         metric("chargeablePrintingSheets") ? `${metric("chargeablePrintingSheets")} chargeable sheets` : "",
       ].filter(Boolean).join(" · ");
     }
