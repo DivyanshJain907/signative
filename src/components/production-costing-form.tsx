@@ -95,7 +95,7 @@ type PvcEntry = {
 type FoilPatch = { length: string; breadth: string };
 type Options = { presets: ProductPreset[]; configurationVersion: number | null; varnishEnabled: boolean; warning?: string | null };
 
-const steps = ["Paper", "Printing", "Lamination", "Treatments", "Corrosion", "Die cutting", "Pasting", "Selling-price uplift slabs", "Final cost"];
+const steps = ["Paper", "Printing", "Lamination", "Treatments", "Corrosion", "Die cutting", "Pasting", "Selling-price uplift slabs"];
 const paperTypes: Array<{ value: PaperType; label: string }> = [
   { value: "SBS", label: "SBS" },
   { value: "WHITE_BACK_DUPLEX", label: "White Back Duplex" },
@@ -399,8 +399,10 @@ export function ProductionCostingForm({
     missingFields.filter((field) => field === "corrosion type"),
     missingFields.filter((field) => field === "die complexity" || field === "die type"),
     missingFields.filter((field) => field.startsWith("PVC/PET ")),
-    canSelectUplift && !selectedUpliftId ? ["selling-price slab"] : [],
-    missingFields,
+    [
+      ...missingFields,
+      ...(canSelectUplift && !selectedUpliftId ? ["selling-price slab"] : []),
+    ],
   ];
   const currentStepMissing = missingByStep[step] ?? missingFields;
 
@@ -544,7 +546,7 @@ export function ProductionCostingForm({
 
   return (
     <section className="mx-auto max-w-5xl space-y-5">
-      {!embedded && (
+      {!embedded && !finalizedStatus && (
         <header>
           <p className="text-xs font-medium text-slate-500">Production workspace</p>
           <h1 className="mt-1 text-[25px] font-semibold tracking-tight text-slate-900">Production costing</h1>
@@ -572,7 +574,7 @@ export function ProductionCostingForm({
         </section>
       )}
       {options?.warning && <Notice>{options.warning}</Notice>}
-      {!embedded && (
+      {!embedded && !finalizedStatus && (
         <div className="rounded-lg border border-slate-200 bg-white p-4 sm:p-5">
           <label className="block max-w-xl text-xs font-semibold text-slate-700">
             Quotation reference
@@ -585,7 +587,7 @@ export function ProductionCostingForm({
         </div>
       )}
 
-      {!embedded && (
+      {!embedded && !finalizedStatus && (
         <nav className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-8" aria-label="Costing steps">
           {steps.map((label, index) => {
             const complete = missingByStep[index].length === 0;
@@ -770,7 +772,7 @@ export function ProductionCostingForm({
         </div>
       )}
 
-      {step === 7 && (
+      {!finalizedStatus && step === 7 && (
         <Panel title="Selling-price uplift slabs" detail="Choose the administrator-configured uplift slab for this quotation.">
           {canSelectUplift ? (
             <Field label="Selling-price uplift slab">
@@ -789,25 +791,7 @@ export function ProductionCostingForm({
         </Panel>
       )}
 
-      {step === 8 && (
-        <div className="space-y-4">
-          <Panel title="Review" detail="The full costing is calculated on the server and visible only to administrators.">
-            <dl className="grid gap-3 text-xs sm:grid-cols-2">
-              <ReviewLine label="Quotation" value={quotations.find((quote) => quote._id === quotationId)?.quotationNumber ?? "Not selected"} />
-              <ReviewLine label="Selling-price slab" value={upliftOptions.find((option) => option.id === selectedUpliftId)?.name ?? "Administrator default"} />
-              <ReviewLine label="Paper" value={`${paper.length || "—"} × ${paper.breadth || "—"} in · ${paper.gsm || "—"} GSM`} />
-              <ReviewLine label="Production" value={`${paper.sheets || "—"} sheets · ${paper.totalBoxes || "—"} total boxes`} />
-              <ReviewLine label="Printing side" value={side === "NONE" ? "None" : side === "SINGLE_SIDE" ? "Single side" : "Both sides"} />
-              <ReviewLine label="Pricing version" value={options?.configurationVersion ? `v${options.configurationVersion}` : "Not published"} />
-            </dl>
-            <p className="mt-4 rounded-md bg-slate-50 p-3 text-[11px] leading-5 text-slate-600">
-              Employees can save this costing snapshot. Internal rates, module costs, and total job cost remain visible only to administrators.
-            </p>
-          </Panel>
-        </div>
-      )}
-
-      {!loading && (
+      {!finalizedStatus && !loading && (
         <div
           role={currentStepMissing.length > 0 ? "alert" : "status"}
           className={`flex items-start gap-3 rounded-lg border px-4 py-3.5 text-xs ${currentStepMissing.length > 0 ? "border-red-300 bg-red-50 text-red-900" : "border-emerald-300 bg-emerald-50 text-emerald-900"}`}
@@ -821,10 +805,10 @@ export function ProductionCostingForm({
             <p className="font-semibold">
               {currentStepMissing.length > 0
                 ? step === steps.length - 1
-                  ? "Complete these fields to save costing:"
+                  ? "Complete these fields to calculate price:"
                   : "Complete these fields before continuing:"
                 : step === steps.length - 1
-                  ? "All required costing fields are complete."
+                  ? "All required fields are complete. You can calculate the price."
                   : "This step is ready. You can continue."}
             </p>
             {currentStepMissing.length > 0 && (
@@ -834,14 +818,14 @@ export function ProductionCostingForm({
         </div>
       )}
 
-      <div className="flex items-center justify-between gap-3">
+      {!finalizedStatus && <div className="flex items-center justify-between gap-3">
         <button type="button" disabled={step === 0} onClick={() => setStep(step - 1)} className="inline-flex h-10 items-center gap-2 rounded-md border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"><ArrowLeft size={14} /> Back</button>
         {step < steps.length - 1 ? (
           <button type="button" disabled={loading || currentStepMissing.length > 0} onClick={() => setStep(step + 1)} className="inline-flex h-10 items-center gap-2 rounded-md bg-[#214f66] px-4 text-xs font-semibold text-white hover:bg-[#193f52] disabled:cursor-not-allowed disabled:opacity-50">Continue <ArrowRight size={14} /></button>
         ) : (
-          <button type="button" disabled={pending || loading || missingFields.length > 0} onClick={() => void submit()} className="inline-flex h-10 items-center gap-2 rounded-md bg-[#214f66] px-4 text-xs font-semibold text-white hover:bg-[#193f52] disabled:cursor-not-allowed disabled:opacity-50">{pending ? "Calculating securely…" : "Save costing snapshot"}</button>
+          <button type="button" disabled={pending || loading || currentStepMissing.length > 0} onClick={() => void submit()} className="inline-flex h-10 items-center gap-2 rounded-md bg-[#214f66] px-4 text-xs font-semibold text-white hover:bg-[#193f52] disabled:cursor-not-allowed disabled:opacity-50">{pending ? "Calculating securely…" : "Calculate price"}</button>
         )}
-      </div>
+      </div>}
       {savedQuote && finalizedStatus && (
         <section className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 p-5">
           <div>
@@ -907,13 +891,6 @@ function EnumSelect({ label, value, options, onChange }: { label: string; value:
       {options.map(([option, title]) => <option key={option} value={option}>{title}</option>)}
     </select>
   </Field>;
-}
-
-function ReviewLine({ label, value }: { label: string; value: string }) {
-  return <div className="flex justify-between gap-3 border-b border-slate-100 pb-2">
-    <dt className="text-slate-500">{label}</dt>
-    <dd className="text-right font-medium text-slate-800">{value}</dd>
-  </div>;
 }
 
 function Notice({ children }: { children: ReactNode }) {
