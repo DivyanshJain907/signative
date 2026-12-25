@@ -208,6 +208,7 @@ export const costingInputSchema = z
     treatment: z.object({
       hotFoiling: requiredChoice.extend({
         ...optionalDimension.shape,
+        patches: z.array(z.object({ length: positive, breadth: positive })).max(20).optional(),
         blockRequired: z.boolean().default(false),
         blockType: z.enum(["SMALL", "BIG"]).optional(),
       }),
@@ -250,11 +251,23 @@ export const costingInputSchema = z
   })
   .superRefine((input, context) => {
     if (input.treatment.hotFoiling.required) {
-      if (!input.treatment.hotFoiling.length) {
-        context.addIssue({ code: "custom", path: ["treatment", "hotFoiling", "length"], message: "Foiling length is required." });
-      }
-      if (!input.treatment.hotFoiling.breadth) {
-        context.addIssue({ code: "custom", path: ["treatment", "hotFoiling", "breadth"], message: "Foiling breadth is required." });
+      const patches = input.treatment.hotFoiling.patches;
+      if (patches?.length) {
+        patches.forEach((patch, index) => {
+          if (!patch.length) {
+            context.addIssue({ code: "custom", path: ["treatment", "hotFoiling", "patches", index, "length"], message: `Foil patch ${index + 1} length is required.` });
+          }
+          if (!patch.breadth) {
+            context.addIssue({ code: "custom", path: ["treatment", "hotFoiling", "patches", index, "breadth"], message: `Foil patch ${index + 1} breadth is required.` });
+          }
+        });
+      } else {
+        if (!input.treatment.hotFoiling.length) {
+          context.addIssue({ code: "custom", path: ["treatment", "hotFoiling", "length"], message: "Foiling length is required." });
+        }
+        if (!input.treatment.hotFoiling.breadth) {
+          context.addIssue({ code: "custom", path: ["treatment", "hotFoiling", "breadth"], message: "Foiling breadth is required." });
+        }
       }
       if (input.treatment.hotFoiling.blockRequired && !input.treatment.hotFoiling.blockType) {
         context.addIssue({ code: "custom", path: ["treatment", "hotFoiling", "blockType"], message: "Select a hot foiling block type." });

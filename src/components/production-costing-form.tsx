@@ -32,6 +32,7 @@ type SavedProductionSpecifications = {
       required?: boolean;
       length?: number;
       breadth?: number;
+      patches?: Array<{ length: number; breadth: number }>;
       blockRequired?: boolean;
       blockType?: "SMALL" | "BIG";
     };
@@ -91,6 +92,7 @@ type PvcEntry = {
   breadth: string;
   sides: string;
 };
+type FoilPatch = { length: string; breadth: string };
 type Options = { presets: ProductPreset[]; configurationVersion: number | null; varnishEnabled: boolean; warning?: string | null };
 
 const steps = ["Paper", "Printing", "Lamination", "Treatments", "Corrosion", "Die cutting", "Pasting", "Selling-price uplift slabs", "Final cost"];
@@ -149,7 +151,7 @@ export function ProductionCostingForm({
   const [side, setSide] = useState<"NONE" | "SINGLE_SIDE" | "BOTH_SIDES">("SINGLE_SIDE");
   const [laminations, setLaminations] = useState<string[]>([]);
   const [laminationDoubleSide, setLaminationDoubleSide] = useState(false);
-  const [hotFoiling, setHotFoiling] = useState({ required: false, length: "", breadth: "", blockRequired: false, blockType: "" as "" | "SMALL" | "BIG" });
+  const [hotFoiling, setHotFoiling] = useState({ required: false, patches: [{ length: "", breadth: "" }] as FoilPatch[], blockRequired: false, blockType: "" as "" | "SMALL" | "BIG" });
   const [hybridUv, setHybridUv] = useState({ required: false, blanketRequired: false, plateRequired: false });
   const [spotUv, setSpotUv] = useState({ required: false, positiveRequired: false, frameRequired: false });
   const [varnishRequired, setVarnishRequired] = useState(false);
@@ -261,7 +263,7 @@ export function ProductionCostingForm({
           setSide("SINGLE_SIDE");
           setLaminations([]);
           setLaminationDoubleSide(false);
-          setHotFoiling({ required: false, length: "", breadth: "", blockRequired: false, blockType: "" });
+          setHotFoiling({ required: false, patches: [{ length: "", breadth: "" }], blockRequired: false, blockType: "" });
           setHybridUv({ required: false, blanketRequired: false, plateRequired: false });
           setSpotUv({ required: false, positiveRequired: false, frameRequired: false });
           setVarnishRequired(false);
@@ -294,10 +296,15 @@ export function ProductionCostingForm({
         setLaminations(specifications.laminations ?? []);
         setLaminationDoubleSide(specifications.laminationDoubleSide ?? false);
         const treatment = specifications.treatment;
+        const savedFoilPatches = treatment?.hotFoiling?.patches;
+        const foilPatches = savedFoilPatches?.length
+          ? savedFoilPatches.map((patch) => ({ length: String(patch.length), breadth: String(patch.breadth) }))
+          : treatment?.hotFoiling?.length !== undefined && treatment?.hotFoiling?.breadth !== undefined
+            ? [{ length: String(treatment.hotFoiling.length), breadth: String(treatment.hotFoiling.breadth) }]
+            : [{ length: "", breadth: "" }];
         setHotFoiling({
           required: treatment?.hotFoiling?.required ?? false,
-          length: treatment?.hotFoiling?.length === undefined ? "" : String(treatment.hotFoiling.length),
-          breadth: treatment?.hotFoiling?.breadth === undefined ? "" : String(treatment.hotFoiling.breadth),
+          patches: foilPatches,
           blockRequired: treatment?.hotFoiling?.blockRequired ?? false,
           blockType: treatment?.hotFoiling?.blockType ?? "",
         });
@@ -359,8 +366,10 @@ export function ProductionCostingForm({
     (material) => material.length.trim() !== "" || material.breadth.trim() !== "",
   );
   if (hotFoiling.required) {
-    if (!isPositiveNumber(hotFoiling.length)) missingFields.push("foiling length");
-    if (!isPositiveNumber(hotFoiling.breadth)) missingFields.push("foiling breadth");
+    hotFoiling.patches.forEach((patch, index) => {
+      if (!isPositiveNumber(patch.length)) missingFields.push(`foiling patch ${index + 1} length`);
+      if (!isPositiveNumber(patch.breadth)) missingFields.push(`foiling patch ${index + 1} breadth`);
+    });
     if (hotFoiling.blockRequired && !hotFoiling.blockType) missingFields.push("hot foiling block type");
   }
   if (corrosion.required && !corrosion.type) {
@@ -458,10 +467,7 @@ export function ProductionCostingForm({
         hotFoiling: {
           required: hotFoiling.required,
           ...(hotFoiling.required
-            ? {
-                length: Number(hotFoiling.length),
-                breadth: Number(hotFoiling.breadth),
-              }
+            ? { patches: hotFoiling.patches.map((patch) => ({ length: Number(patch.length), breadth: Number(patch.breadth) })) }
             : {}),
           blockRequired: hotFoiling.blockRequired,
           ...(hotFoiling.blockRequired ? { blockType: hotFoiling.blockType } : {}),
@@ -660,17 +666,25 @@ export function ProductionCostingForm({
           <Panel title="Treatments" detail="Hot foiling can be combined with Spot UV. Hybrid UV cannot be combined with another treatment.">
             <div className="space-y-5">
               <ConditionalSection title="Hot foiling" checked={hotFoiling.required} disabled={!hotFoiling.required && hybridUv.required} onChange={(required) => setHotFoiling({ ...hotFoiling, required })}>
-                {hotFoiling.required && <div className="grid gap-4 sm:grid-cols-2">
-                  <NumberField label={`Foiling length (${dimensionUnitShortLabel(dimensionUnit)})`} value={hotFoiling.length} onChange={(length) => setHotFoiling({ ...hotFoiling, length })} required />
-                  <NumberField label={`Foiling breadth (${dimensionUnitShortLabel(dimensionUnit)})`} value={hotFoiling.breadth} onChange={(breadth) => setHotFoiling({ ...hotFoiling, breadth })} required />
-                  <Check label="Block required" checked={hotFoiling.blockRequired} onChange={(blockRequired) => setHotFoiling({ ...hotFoiling, blockRequired, blockType: blockRequired ? hotFoiling.blockType : "" })} />
-                  {hotFoiling.blockRequired && <Field label="Block type">
-                    <select value={hotFoiling.blockType} onChange={(event) => setHotFoiling({ ...hotFoiling, blockType: event.target.value as "" | "SMALL" | "BIG" })} className={controlClass}>
-                      <option value="">Select block type</option>
-                      <option value="SMALL">Small</option>
-                      <option value="BIG">Big</option>
-                    </select>
-                  </Field>}
+                {hotFoiling.required && <div className="space-y-3">
+                  {hotFoiling.patches.map((patch, index) => (
+                    <div key={index} className="grid gap-3 rounded-md border border-slate-200 p-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+                      <NumberField label={`Patch ${index + 1} length (${dimensionUnitShortLabel(dimensionUnit)})`} value={patch.length} onChange={(length) => setHotFoiling({ ...hotFoiling, patches: hotFoiling.patches.map((item, patchIndex) => patchIndex === index ? { ...item, length } : item) })} required />
+                      <NumberField label={`Patch ${index + 1} breadth (${dimensionUnitShortLabel(dimensionUnit)})`} value={patch.breadth} onChange={(breadth) => setHotFoiling({ ...hotFoiling, patches: hotFoiling.patches.map((item, patchIndex) => patchIndex === index ? { ...item, breadth } : item) })} required />
+                      <button type="button" aria-label={`Remove foil patch ${index + 1}`} disabled={hotFoiling.patches.length === 1} onClick={() => setHotFoiling({ ...hotFoiling, patches: hotFoiling.patches.filter((_, patchIndex) => patchIndex !== index) })} className="grid size-9 place-items-center rounded-md text-slate-500 hover:bg-red-50 hover:text-red-700 disabled:opacity-40"><Trash2 size={14} /></button>
+                    </div>
+                  ))}
+                  <button type="button" disabled={hotFoiling.patches.length >= 20} onClick={() => setHotFoiling({ ...hotFoiling, patches: [...hotFoiling.patches, { length: "", breadth: "" }] })} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40"><Plus size={13} /> Add foil patch</button>
+                  <div className="grid gap-4 border-t border-slate-100 pt-3 sm:grid-cols-2">
+                    <Check label="Block required" checked={hotFoiling.blockRequired} onChange={(blockRequired) => setHotFoiling({ ...hotFoiling, blockRequired, blockType: blockRequired ? hotFoiling.blockType : "" })} />
+                    {hotFoiling.blockRequired && <Field label="Block type">
+                      <select value={hotFoiling.blockType} onChange={(event) => setHotFoiling({ ...hotFoiling, blockType: event.target.value as "" | "SMALL" | "BIG" })} className={controlClass}>
+                        <option value="">Select block type</option>
+                        <option value="SMALL">Small</option>
+                        <option value="BIG">Big</option>
+                      </select>
+                    </Field>}
+                  </div>
                 </div>}
               </ConditionalSection>
               <ConditionalSection title="Hybrid UV" checked={hybridUv.required} disabled={!hybridUv.required && (hotFoiling.required || spotUv.required)} onChange={(required) => setHybridUv({ ...hybridUv, required })}>

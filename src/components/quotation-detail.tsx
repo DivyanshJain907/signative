@@ -75,6 +75,19 @@ function ProductionSpecifications({ specifications }: { specifications: Record<s
   const printing = asRecord(specifications.printing);
   const treatment = asRecord(specifications.treatment);
   const hotFoiling = asRecord(treatment?.hotFoiling);
+  const foilPatchRecords = Array.isArray(hotFoiling?.patches)
+    ? hotFoiling.patches.map(asRecord).filter((patch): patch is SpecificationRecord => Boolean(patch))
+    : [];
+  const foilUnit = specifications.dimensionUnit === "CENTIMETERS"
+    ? "cm"
+    : specifications.dimensionUnit === "MILLIMETERS"
+      ? "mm"
+      : "in";
+  const foilAreas = foilPatchRecords.length
+    ? foilPatchRecords.map((patch, index) => `Patch ${index + 1}: ${patch.length} × ${patch.breadth} ${foilUnit}`).join("; ")
+    : hotFoiling?.length && hotFoiling.breadth
+      ? `${hotFoiling.length} × ${hotFoiling.breadth} ${foilUnit}`
+      : "Not specified";
   const hybridUv = asRecord(treatment?.hybridUv);
   const spotUv = asRecord(treatment?.spotUv);
   const corrosion = asRecord(specifications.corrosion);
@@ -123,7 +136,7 @@ function ProductionSpecifications({ specifications }: { specifications: Record<s
       <dl className="mt-3 grid gap-3 text-xs sm:grid-cols-2">
         <SpecLine label="Selected treatments" value={activeTreatments.length ? activeTreatments.join(", ") : "None"} />
         {hotFoiling?.required === true && <>
-          <SpecLine label="Foiling area" value={hotFoiling.length && hotFoiling.breadth ? `${hotFoiling.length} × ${hotFoiling.breadth} inches` : "Not specified"} />
+          <SpecLine label="Foil patches" value={foilAreas} />
           <SpecLine label="Block type" value={hotFoiling.blockRequired === true ? readableEnum(hotFoiling.blockType, { SMALL: "Small", BIG: "Big" }) : "Not required"} />
         </>}
         {hybridUv?.required === true && <SpecLine label="Hybrid UV extras" value={`${yesNo(hybridUv.blanketRequired)} blanket · ${yesNo(hybridUv.plateRequired)} plate`} />}

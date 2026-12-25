@@ -25,6 +25,10 @@ export function normalizeCostingDimensions(input: CostingInput): CostingInput {
         ...input.treatment.hotFoiling,
         length: toInches(input.treatment.hotFoiling.length, unit),
         breadth: toInches(input.treatment.hotFoiling.breadth, unit),
+        patches: input.treatment.hotFoiling.patches?.map((patch) => ({
+          length: toInches(patch.length, unit)!,
+          breadth: toInches(patch.breadth, unit)!,
+        })),
       },
     },
     pvcPet: input.pvcPet.map((material) => ({

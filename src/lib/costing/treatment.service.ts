@@ -162,9 +162,10 @@ export function calculateTreatments(
   const paperArea = decimal(paper.length).mul(paper.breadth);
 
   if (input.hotFoiling.required) {
-    const area = decimal(input.hotFoiling.length ?? 0).mul(
-      input.hotFoiling.breadth ?? 0,
-    );
+    const patchAreas = input.hotFoiling.patches?.length
+      ? input.hotFoiling.patches.map((patch) => decimal(patch.length).mul(patch.breadth))
+      : [decimal(input.hotFoiling.length ?? 0).mul(input.hotFoiling.breadth ?? 0)];
+    const area = patchAreas.reduce((sum, patchArea) => sum.plus(patchArea), decimal(0));
     const rate = requireRate(
       pricing.treatment.hotFoiling.ratePerSquareInch,
       "Hot foiling",
