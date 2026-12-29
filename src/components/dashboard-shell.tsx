@@ -24,7 +24,6 @@ const adminNavigation = [
   { label: "Dashboard", href: "/admin", icon: LayoutDashboard },
   { label: "Quotations", href: "/admin/quotations", icon: FileText },
   { label: "Costing Snapshots", href: "/admin/costing", icon: ChartNoAxesCombined },
-  { label: "Settings", href: "/admin/settings", icon: Settings },
 ];
 
 const employeeNavigation = [
@@ -53,8 +52,10 @@ export function DashboardShell({
     navigation.find(
       (item) => item.href === pathname || (item.href !== `/${role.toLowerCase()}` && pathname.startsWith(`${item.href}/`)),
     )?.label ??
-    (role === "ADMIN" && pathname.startsWith("/admin/products")
-      ? "Products"
+    (role === "ADMIN" && pathname.startsWith("/admin/settings")
+      ? "Settings"
+      : role === "ADMIN" && pathname.startsWith("/admin/products")
+        ? "Products"
       : role === "ADMIN" && pathname.startsWith("/admin/employees")
         ? "Employees"
         : "Dashboard");
@@ -93,18 +94,26 @@ export function DashboardShell({
               prefetch={false}
               onClick={() => setMenuOpen(false)}
               aria-current={active ? "page" : undefined}
-              className={`flex h-12 items-center gap-3 rounded-lg px-3.5 text-sm transition-colors ${
+              className={`flex items-center gap-3 transition-colors ${
+                role === "ADMIN"
+                  ? "h-14 rounded-none border px-4 text-[15px]"
+                  : "h-12 rounded-lg px-3.5 text-sm"
+              } ${
                 active
-                  ? "bg-[#fff0f1] font-semibold text-[#a51e2a] ring-1 ring-inset ring-[#f5d2d5]"
-                  : "font-medium text-slate-700 hover:bg-[#fff7f7] hover:text-[#a51e2a]"
+                  ? "border-[#f5d2d5] bg-[#fff0f1] font-semibold text-[#a51e2a]"
+                  : "border-slate-100 bg-white font-medium text-slate-700 hover:border-[#f5d2d5] hover:bg-[#fff7f7] hover:text-[#a51e2a]"
               }`}
             >
-              <span className={`grid size-8 shrink-0 place-items-center rounded-md ${
+              <span className={`grid shrink-0 place-items-center ${
+                role === "ADMIN"
+                  ? "size-10 rounded-none"
+                  : "size-8 rounded-md"
+              } ${
                 active
                   ? "bg-white text-[#a51e2a] shadow-sm"
                   : "bg-[#fff7f7] text-[#a51e2a]"
               }`}>
-                <Icon size={19} strokeWidth={2} />
+                <Icon size={role === "ADMIN" ? 21 : 19} strokeWidth={2} />
               </span>
               {label}
             </Link>
@@ -120,6 +129,23 @@ export function DashboardShell({
             <p className="truncate text-xs font-semibold text-slate-800">{name}</p>
             <p className="truncate text-[11px] text-slate-500">@{username}</p>
           </div>
+          {role === "ADMIN" && (
+            <Link
+              href="/admin/settings"
+              prefetch={false}
+              onClick={() => setMenuOpen(false)}
+              title="Settings"
+              aria-label="Settings"
+              aria-current={pathname.startsWith("/admin/settings") ? "page" : undefined}
+              className={`grid size-9 shrink-0 place-items-center rounded-lg transition-colors ${
+                pathname.startsWith("/admin/settings")
+                  ? "bg-[#fff0f1] text-[#a51e2a]"
+                  : "text-[#a51e2a] hover:bg-[#fff0f1]"
+              }`}
+            >
+              <Settings size={18} />
+            </Link>
+          )}
           <button
             type="button"
             title="Sign out"

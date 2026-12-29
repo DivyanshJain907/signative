@@ -11,17 +11,244 @@ type Snapshot = {
   totalJobCost: string;
   moduleCosts: Record<string, string>;
   inputs: {
+    dimensionUnit?: "INCHES" | "CENTIMETERS" | "MILLIMETERS";
     paper?: {
       paperType?: string;
       length?: number;
       breadth?: number;
       gsm?: number;
       numberOfSheets?: number;
+      totalBoxes?: number;
     };
     printing?: { side?: string };
+    laminations?: string[];
+    laminationDoubleSide?: boolean;
+    treatment?: {
+      hotFoiling?: {
+        required?: boolean;
+        patches?: Array<{ length: number; breadth: number }>;
+        blockRequired?: boolean;
+        blockType?: string;
+      };
+      hybridUv?: { required?: boolean; blanketRequired?: boolean; plateRequired?: boolean };
+      spotUv?: { required?: boolean; positiveRequired?: boolean; frameRequired?: boolean };
+      varnishRequired?: boolean;
+    };
+    corrosion?: { required?: boolean; type?: string };
+    dieCutting?: {
+      complexity?: string;
+      newDieRequired?: boolean;
+      dieType?: string;
+      embossBlockRequired?: boolean;
+    };
+    pasting?: {
+      window?: string;
+      side?: string;
+      bottom?: string;
+      sideTape?: string;
+    };
+    pvcPet?: Array<{
+      material: string;
+      length: number;
+      breadth: number;
+      sides: number;
+    }>;
+  };
+  calculationMetrics?: {
+    printingMachineId?: string | null;
+    chargeablePrintingSheets?: number;
+    dieCuttingImpressions?: number;
+    chargeableDieCuttingImpressions?: number;
   };
   calculatedAt: string;
 };
+
+const moduleLabels: Record<string, string> = {
+  paper: "Paper",
+  printing: "Printing",
+  lamination: "Lamination",
+  treatment: "Treatment",
+  corrosion: "Corrosion",
+  dieMaking: "Die making",
+  dieCutting: "Die cutting",
+  embossing: "Embossing",
+  pasting: "Pasting",
+  pvcPet: "PVC / PET",
+  carriage: "Carriage",
+  labour: "Labour",
+};
+
+function specificationRows(snapshot: Snapshot): Array<[string, string]> {
+  const { inputs } = snapshot;
+  const paper = inputs.paper;
+  const rows: Array<[string, string]> = [];
+  const unit = dimensionUnitLabel(inputs.dimensionUnit);
+  if (paper?.length !== undefined && paper.breadth !== undefined) {
+    rows.push(["Paper size", `${paper.length} × ${paper.breadth} ${unit}`]);
+  }
+  if (paper?.paperType) rows.push(["Paper type", readable(paper.paperType)]);
+  if (paper?.gsm !== undefined) rows.push(["Paper weight", `${paper.gsm} GSM`]);
+  if (paper?.numberOfSheets !== undefined) {
+    rows.push(["Sheets", paper.numberOfSheets.toLocaleString("en-IN")]);
+  }
+  if (paper?.totalBoxes !== undefined) {
+    rows.push(["Total boxes", paper.totalBoxes.toLocaleString("en-IN")]);
+  }
+  if (inputs.printing?.side) {
+    rows.push(["Printing", readable(inputs.printing.side)]);
+  }
+  if (inputs.laminations) rows.push(["Lamination", laminationDetails(snapshot)]);
+  if (inputs.treatment) rows.push(["Treatments", treatmentDetails(snapshot)]);
+  if (inputs.corrosion) {
+    rows.push([
+      "Corrosion",
+      inputs.corrosion.required
+        ? readable(inputs.corrosion.type)
+        : "Not required",
+    ]);
+  }
+  if (inputs.dieCutting) rows.push(["Die cutting", dieCuttingDetails(snapshot)]);
+  if (inputs.pasting) rows.push(["Pasting", pastingDetails(snapshot)]);
+  if (inputs.pvcPet) rows.push(["PVC / PET", pvcPetDetails(snapshot)]);
+  return rows;
+}
+
+function laminationDetails(snapshot: Snapshot) {
+  const selected = snapshot.inputs.laminations ?? [];
+  if (selected.length === 0) return "None selected";
+  return `${selected.map(readable).join(", ")} · ${snapshot.inputs.laminationDoubleSide ? "Both sides" : "Single side"}`;
+}
+
+function treatmentDetails(snapshot: Snapshot) {
+  const treatment = snapshot.inputs.treatment;
+  if (!treatment) return "Not specified";
+  const selections: string[] = [];
+  if (treatment.hotFoiling?.required) {
+    const patches = treatment.hotFoiling.patches?.length ?? 0;
+    const block = treatment.hotFoiling.blockRequired
+      ? ` · ${readable(treatment.hotFoiling.blockType)} block`
+      : "";
+    selections.push(`Hot foiling · ${patches} patch${patches === 1 ? "" : "es"}${block}`);
+  }
+  if (treatment.hybridUv?.required) {
+    const additions = [
+      treatment.hybridUv.blanketRequired ? "blanket" : "",
+      treatment.hybridUv.plateRequired ? "plate" : "",
+    ].filter(Boolean);
+    selections.push(`Hybrid UV${additions.length ? ` · ${additions.join(", ")}` : ""}`);
+  }
+  if (treatment.spotUv?.required) {
+    const additions = [
+      treatment.spotUv.positiveRequired ? "positive" : "",
+      treatment.spotUv.frameRequired ? "frame" : "",
+    ].filter(Boolean);
+    selections.push(`Spot UV${additions.length ? ` · ${additions.join(", ")}` : ""}`);
+  }
+  if (treatment.varnishRequired) selections.push("Varnish");
+  return selections.join("; ") || "None selected";
+}
+
+function dieCuttingDetails(snapshot: Snapshot) {
+  const die = snapshot.inputs.dieCutting;
+  if (!die) return "Not specified";
+  const selections = [
+    die.complexity ? `${readable(die.complexity)} complexity` : "",
+    die.newDieRequired ? `New ${readable(die.dieType)} die` : "",
+    die.embossBlockRequired ? "Emboss block" : "",
+  ].filter(Boolean);
+  return selections.join("; ") || "None selected";
+}
+
+function pastingDetails(snapshot: Snapshot) {
+  const pasting = snapshot.inputs.pasting;
+  if (!pasting) return "Not specified";
+  const selections = Object.entries(pasting)
+    .filter(([, value]) => value && value !== "NONE")
+    .map(([key, value]) => `${readable(key)}: ${readable(value)}`);
+  return selections.join("; ") || "None selected";
+}
+
+function pvcPetDetails(snapshot: Snapshot) {
+  const entries = snapshot.inputs.pvcPet ?? [];
+  if (entries.length === 0) return "None selected";
+  const unit = dimensionUnitLabel(snapshot.inputs.dimensionUnit);
+  return entries
+    .map((item) => `${readable(item.material)} · ${item.length} × ${item.breadth} ${unit} · ${item.sides} side${item.sides === 1 ? "" : "s"}`)
+    .join("; ");
+}
+
+function moduleDetails(name: string, snapshot: Snapshot) {
+  const paper = snapshot.inputs.paper;
+  const metrics = snapshot.calculationMetrics;
+  switch (name) {
+    case "paper":
+      return paper
+        ? `${paper.paperType ? readable(paper.paperType) : "Paper"} · ${paper.gsm ?? "—"} GSM · ${paper.numberOfSheets?.toLocaleString("en-IN") ?? "—"} sheets`
+        : "Not specified";
+    case "printing":
+      return [
+        snapshot.inputs.printing?.side ? readable(snapshot.inputs.printing.side) : "Not specified",
+        metrics?.printingMachineId ? `Machine ${metrics.printingMachineId}` : "",
+        metrics?.chargeablePrintingSheets ? `${metrics.chargeablePrintingSheets.toLocaleString("en-IN")} chargeable sheets` : "",
+      ].filter(Boolean).join(" · ");
+    case "lamination":
+      return laminationDetails(snapshot);
+    case "treatment":
+      return treatmentDetails(snapshot);
+    case "corrosion":
+      return snapshot.inputs.corrosion?.required
+        ? readable(snapshot.inputs.corrosion.type)
+        : "Not required";
+    case "dieMaking":
+      return snapshot.inputs.dieCutting?.newDieRequired
+        ? `New ${readable(snapshot.inputs.dieCutting.dieType)} die`
+        : "No new die";
+    case "dieCutting":
+      return [
+        snapshot.inputs.dieCutting?.complexity
+          ? `${readable(snapshot.inputs.dieCutting.complexity)} complexity`
+          : "",
+        metrics?.dieCuttingImpressions
+          ? `${metrics.dieCuttingImpressions.toLocaleString("en-IN")} impressions`
+          : "",
+        metrics?.chargeableDieCuttingImpressions
+          ? `${metrics.chargeableDieCuttingImpressions.toLocaleString("en-IN")} chargeable`
+          : "",
+      ].filter(Boolean).join(" · ") || "Not specified";
+    case "embossing":
+      return snapshot.inputs.dieCutting?.embossBlockRequired
+        ? "Emboss block required"
+        : "No emboss block";
+    case "pasting":
+      return pastingDetails(snapshot);
+    case "pvcPet":
+      return pvcPetDetails(snapshot);
+    case "carriage":
+      return paper?.totalBoxes !== undefined
+        ? `Inbound carriage · ${paper.totalBoxes.toLocaleString("en-IN")} boxes`
+        : "Inbound carriage";
+    case "labour":
+      return "Configured fixed labour charge";
+    default:
+      return "—";
+  }
+}
+
+function dimensionUnitLabel(unit?: Snapshot["inputs"]["dimensionUnit"]) {
+  if (unit === "CENTIMETERS") return "cm";
+  if (unit === "MILLIMETERS") return "mm";
+  return "in";
+}
+
+function readable(value?: string) {
+  if (!value) return "Not specified";
+  return value
+    .replaceAll("_", " ")
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .trim()
+    .toLowerCase()
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
 
 export function CostingSnapshotsPanel() {
   const [snapshots, setSnapshots] = useState<Snapshot[]>([]);
@@ -68,26 +295,73 @@ export function CostingSnapshotsPanel() {
                   <strong className="font-semibold text-slate-900">{money(snapshot.totalJobCost)}</strong>
                 </span>
               </summary>
-              <div className="grid gap-4 border-t border-slate-100 bg-slate-50/60 px-5 py-4 lg:grid-cols-[1fr_1.2fr]">
-                <div>
-                  <h3 className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Production specifications</h3>
-                  <p className="mt-2 text-xs leading-6 text-slate-700">
-                    Paper: {snapshot.inputs.paper?.length} × {snapshot.inputs.paper?.breadth} in · {snapshot.inputs.paper?.gsm} GSM · {snapshot.inputs.paper?.paperType}<br />
-                    Sheets: {snapshot.inputs.paper?.numberOfSheets} · Printing: {snapshot.inputs.printing?.side}
-                  </p>
-                  <p className="mt-2 text-[11px] text-slate-500">{snapshot.pricingConfiguration?.name ?? `Pricing v${snapshot.pricingVersion}`}</p>
-                </div>
-                <div>
-                  <h3 className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Internal module cost breakdown</h3>
-                  <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1">
-                    {Object.entries(snapshot.moduleCosts).map(([name, amount]) => (
-                      <div key={name} className="flex justify-between gap-2 border-b border-slate-200/70 py-1.5 text-[11px]">
-                        <span className="capitalize text-slate-600">{name.replaceAll(/([A-Z])/g, " $1")}</span>
-                        <span className="font-medium tabular-nums text-slate-800">{money(amount)}</span>
-                      </div>
-                    ))}
+              <div className="grid gap-4 border-t border-slate-100 bg-slate-50/60 p-4 lg:grid-cols-2">
+                <section className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+                  <header className="border-b border-slate-100 px-4 py-3">
+                    <h3 className="text-xs font-semibold text-slate-900">Production specifications</h3>
+                    <p className="mt-1 text-[11px] text-slate-500">
+                      {snapshot.pricingConfiguration?.name ?? `Pricing v${snapshot.pricingVersion}`}
+                    </p>
+                  </header>
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[320px] border-collapse text-left text-xs">
+                      <thead className="bg-slate-50 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                        <tr>
+                          <th scope="col" className="px-4 py-3">Specification</th>
+                          <th scope="col" className="px-4 py-3 text-right">Value</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {specificationRows(snapshot).map(([label, value]) => (
+                          <tr key={label} className="border-t border-slate-100 odd:bg-white even:bg-rose-50/40">
+                            <th scope="row" className="px-4 py-3 text-left font-medium text-slate-600">{label}</th>
+                            <td className="px-4 py-3 text-right font-medium text-slate-800">{value}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
-                </div>
+                </section>
+                <section className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+                  <header className="border-b border-slate-100 px-4 py-3">
+                    <h3 className="text-xs font-semibold text-slate-900">Internal module cost breakdown</h3>
+                  </header>
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[460px] border-collapse text-left text-xs">
+                      <thead className="bg-slate-50 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                        <tr>
+                          <th scope="col" className="px-4 py-3">Process</th>
+                          <th scope="col" className="px-4 py-3">Details</th>
+                          <th scope="col" className="px-4 py-3 text-right">Amount</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {Object.entries(snapshot.moduleCosts).map(([name, amount], index) => {
+                          const zeroAmount = Number(amount) === 0;
+                          return (
+                            <tr key={name} className={`border-t border-slate-100 ${index % 2 === 0 ? "bg-white" : "bg-rose-50/40"} ${zeroAmount ? "text-slate-400" : "text-slate-800"}`}>
+                              <th scope="row" className={`px-4 py-3 font-semibold ${zeroAmount ? "text-slate-400" : "text-slate-800"}`}>
+                                {moduleLabels[name] ?? readable(name)}
+                              </th>
+                              <td className={`px-4 py-3 leading-5 ${zeroAmount ? "text-slate-400" : "text-slate-500"}`}>
+                                {moduleDetails(name, snapshot)}
+                              </td>
+                              <td className={`whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums ${zeroAmount ? "text-slate-400" : "text-slate-900"}`}>
+                                {money(amount)}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                      <tfoot className="border-t-2 border-[#f0cbd0] bg-[#fff0f1]">
+                        <tr>
+                          <th scope="row" colSpan={2} className="px-4 py-3.5 text-sm font-bold text-slate-900">Total job cost</th>
+                          <td className="whitespace-nowrap px-4 py-3.5 text-right text-sm font-bold tabular-nums text-[#a51e2a]">{money(snapshot.totalJobCost)}</td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                </section>
               </div>
             </details>
           ))}
@@ -105,6 +379,7 @@ function money(value: string) {
   return new Intl.NumberFormat("en-IN", {
     style: "currency",
     currency: "INR",
+    minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(amount);
 }
