@@ -179,9 +179,7 @@ const optionalDimension = z.object({
   breadth: positive.optional(),
 });
 
-export const costingInputSchema = z
-  .object({
-    quotationId: z.string().min(1),
+const costingSpecificationsBaseSchema = z.object({
     dimensionUnit: z.enum(DIMENSION_UNITS).default("INCHES"),
     paper: z.object({
       presetId: z.string().trim().min(1).max(64).optional(),
@@ -248,35 +246,46 @@ export const costingInputSchema = z
       breadth: positive,
       sides: z.number().int().positive(),
     })).max(20).default([]),
-  })
-  .superRefine((input, context) => {
-    if (input.treatment.hotFoiling.required) {
-      const patches = input.treatment.hotFoiling.patches;
-      if (patches?.length) {
-        patches.forEach((patch, index) => {
-          if (!patch.length) {
-            context.addIssue({ code: "custom", path: ["treatment", "hotFoiling", "patches", index, "length"], message: `Foil patch ${index + 1} length is required.` });
-          }
-          if (!patch.breadth) {
-            context.addIssue({ code: "custom", path: ["treatment", "hotFoiling", "patches", index, "breadth"], message: `Foil patch ${index + 1} breadth is required.` });
-          }
-        });
-      } else {
-        if (!input.treatment.hotFoiling.length) {
-          context.addIssue({ code: "custom", path: ["treatment", "hotFoiling", "length"], message: "Foiling length is required." });
-        }
-        if (!input.treatment.hotFoiling.breadth) {
-          context.addIssue({ code: "custom", path: ["treatment", "hotFoiling", "breadth"], message: "Foiling breadth is required." });
-        }
-      }
-      if (input.treatment.hotFoiling.blockRequired && !input.treatment.hotFoiling.blockType) {
-        context.addIssue({ code: "custom", path: ["treatment", "hotFoiling", "blockType"], message: "Select a hot foiling block type." });
-      }
-    }
-    if (input.corrosion.required && !input.corrosion.type) {
-      context.addIssue({ code: "custom", path: ["corrosion", "type"], message: "Select a corrosion type." });
-    }
-    if (input.dieCutting.newDieRequired && !input.dieCutting.dieType) {
-      context.addIssue({ code: "custom", path: ["dieCutting", "dieType"], message: "Select a new die type." });
-    }
   });
+
+const validateCostingSpecifications = (
+  input: z.infer<typeof costingSpecificationsBaseSchema>,
+  context: z.RefinementCtx,
+) => {
+  if (input.treatment.hotFoiling.required) {
+    const patches = input.treatment.hotFoiling.patches;
+    if (patches?.length) {
+      patches.forEach((patch, index) => {
+        if (!patch.length) {
+          context.addIssue({ code: "custom", path: ["treatment", "hotFoiling", "patches", index, "length"], message: `Foil patch ${index + 1} length is required.` });
+        }
+        if (!patch.breadth) {
+          context.addIssue({ code: "custom", path: ["treatment", "hotFoiling", "patches", index, "breadth"], message: `Foil patch ${index + 1} breadth is required.` });
+        }
+      });
+    } else {
+      if (!input.treatment.hotFoiling.length) {
+        context.addIssue({ code: "custom", path: ["treatment", "hotFoiling", "length"], message: "Foiling length is required." });
+      }
+      if (!input.treatment.hotFoiling.breadth) {
+        context.addIssue({ code: "custom", path: ["treatment", "hotFoiling", "breadth"], message: "Foiling breadth is required." });
+      }
+    }
+    if (input.treatment.hotFoiling.blockRequired && !input.treatment.hotFoiling.blockType) {
+      context.addIssue({ code: "custom", path: ["treatment", "hotFoiling", "blockType"], message: "Select a hot foiling block type." });
+    }
+  }
+  if (input.corrosion.required && !input.corrosion.type) {
+    context.addIssue({ code: "custom", path: ["corrosion", "type"], message: "Select a corrosion type." });
+  }
+  if (input.dieCutting.newDieRequired && !input.dieCutting.dieType) {
+    context.addIssue({ code: "custom", path: ["dieCutting", "dieType"], message: "Select a new die type." });
+  }
+};
+
+export const costingInputSchema = costingSpecificationsBaseSchema
+  .extend({ quotationId: z.string().min(1) })
+  .superRefine(validateCostingSpecifications);
+
+export const costingPreviewInputSchema = costingSpecificationsBaseSchema
+  .superRefine(validateCostingSpecifications);

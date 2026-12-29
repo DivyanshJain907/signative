@@ -1,4 +1,5 @@
 import { ClientManager } from "@/components/client-manager";
+import { CostCalculator } from "@/components/cost-calculator";
 import { CostingSnapshotsPanel } from "@/components/costing-snapshots-panel";
 import { EmployeeManager } from "@/components/employee-manager";
 import { PricingConfigurationManager } from "@/components/pricing-configuration-manager";
@@ -17,12 +18,14 @@ export default async function AdminSectionPage({ params }: RouteProps) {
   switch (section) {
     case "new-quotation":
       return <QuotationForm role="ADMIN" />;
+    case "calculator":
+      return <CostCalculator />;
     case "approvals":
       return <QuotationHistoryPanel role="ADMIN" approvalQueue />;
     case "quotations":
       return <QuotationHistoryPanel role="ADMIN" />;
     case "costing-workflow":
-      return <ProductionCostingForm role="ADMIN" />;
+      return <ProductionCostingForm role="ADMIN" showQuotationReference />;
     case "clients":
       return <ClientManager />;
     case "products":

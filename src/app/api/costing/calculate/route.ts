@@ -3,10 +3,9 @@ import { NextResponse } from "next/server";
 import { handleApiError } from "@/lib/api-response";
 import { requireUser } from "@/lib/authorization";
 import { writeAuditLog } from "@/lib/audit";
-import { calculateJobCost } from "@/lib/costing/final-cost.service";
+import { calculateConfiguredJobCost } from "@/lib/costing/final-cost.service";
 import { CostingRuleError } from "@/lib/costing/errors";
 import { configuredMoney } from "@/lib/costing/decimal";
-import { normalizeCostingDimensions } from "@/lib/costing/normalize-dimensions";
 import { connectToDatabase } from "@/lib/db";
 import { costingInputSchema, pricingConfigurationSchema } from "@/lib/costing/schemas";
 import { CostingSnapshotModel } from "@/models/costing/CostingSnapshot";
@@ -72,34 +71,9 @@ export async function POST(request: Request) {
       );
     }
     const pricing = configResult.data;
-    let input = normalizeCostingDimensions(parsedInput.data);
-
-    if (input.paper.presetId) {
-      const preset = pricing.paper.presets.find(
-        (candidate) => candidate.id === input.paper.presetId,
-      );
-      if (!preset) {
-        throw new CostingRuleError(
-          "The selected product preset is no longer available.",
-          "INVALID_COSTING_INPUT",
-          400,
-        );
-      }
-      input = {
-        ...input,
-        paper: {
-          ...input.paper,
-          length: preset.paperLength,
-          breadth: preset.paperBreadth,
-          gsm: preset.gsm,
-          paperType: preset.paperType,
-        },
-      };
-    }
-
-    let result: ReturnType<typeof calculateJobCost>;
+    let result: ReturnType<typeof calculateConfiguredJobCost>;
     try {
-      result = calculateJobCost(input, pricing);
+      result = calculateConfiguredJobCost(parsedInput.data, pricing);
     } catch (error) {
       if (actor.role === "EMPLOYEE" && error instanceof CostingRuleError) {
         return NextResponse.json(

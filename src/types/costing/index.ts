@@ -24,3 +24,4 @@ export type PrimaryTreatment = "HOT_FOILING" | "HYBRID_UV" | "SPOT_UV";
 
 export type PricingConfiguration = z.infer<typeof pricingConfigurationSchema>;
 export type CostingInput = z.infer<typeof costingInputSchema>;
+export type CostingSpecifications = Omit<CostingInput, "quotationId">;

@@ -1,13 +1,18 @@
 import Decimal from "decimal.js";
-import type { CostingInput } from "@/types/costing";
+import type { CostingSpecifications } from "@/types/costing";
 
-function toInches(value: number | undefined, unit: CostingInput["dimensionUnit"]) {
+function toInches(
+  value: number | undefined,
+  unit: CostingSpecifications["dimensionUnit"],
+) {
   if (value === undefined || unit === "INCHES") return value;
   const divisor = unit === "CENTIMETERS" ? 2.54 : 25.4;
   return new Decimal(value).div(divisor).toNumber();
 }
 
-export function normalizeCostingDimensions(input: CostingInput): CostingInput {
+export function normalizeCostingDimensions(
+  input: CostingSpecifications,
+): CostingSpecifications {
   const unit = input.dimensionUnit;
   if (unit === "INCHES") return input;
 

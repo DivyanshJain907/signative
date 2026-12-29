@@ -101,7 +101,16 @@ type PvcEntry = {
 type FoilPatch = { length: string; breadth: string };
 type Options = { presets: ProductPreset[]; configurationVersion: number | null; varnishEnabled: boolean; warning?: string | null };
 
-const steps = ["Paper", "Printing", "Lamination", "Treatments", "Corrosion", "Die cutting", "Pasting", "Selling-price uplift slabs"];
+const productionSteps = [
+  "Paper",
+  "Printing",
+  "Lamination",
+  "Treatments",
+  "Corrosion",
+  "Die cutting",
+  "Pasting",
+] as const;
+const steps = [...productionSteps, "Selling-price uplift slabs"];
 const paperTypes: Array<{ value: PaperType; label: string }> = [
   { value: "SBS", label: "SBS" },
   { value: "WHITE_BACK_DUPLEX", label: "White Back Duplex" },
@@ -132,6 +141,8 @@ export function ProductionCostingForm({
   initialQuotationId = "",
   initialDimensionUnit = "INCHES",
   embedded = false,
+  calculatorMode = false,
+  showQuotationReference = false,
   controlledStep,
   onStepChange,
 }: {
@@ -139,6 +150,8 @@ export function ProductionCostingForm({
   initialQuotationId?: string;
   initialDimensionUnit?: DimensionUnit;
   embedded?: boolean;
+  calculatorMode?: boolean;
+  showQuotationReference?: boolean;
   controlledStep?: number;
   onStepChange?: (step: number) => void;
 }) {
@@ -180,6 +193,7 @@ export function ProductionCostingForm({
   const [canSelectUplift, setCanSelectUplift] = useState(false);
   const [finalizedStatus, setFinalizedStatus] = useState("");
   const [finalSellingPrice, setFinalSellingPrice] = useState("");
+  const visibleSteps = calculatorMode ? productionSteps : steps;
 
   useEffect(() => {
     const previousUnit = previousInitialDimensionUnit.current;
@@ -207,34 +221,44 @@ export function ProductionCostingForm({
   }, [embedded, initialDimensionUnit]);
 
   useEffect(() => {
-    const requestedQuote =
-      initialQuotationId ||
-      new URLSearchParams(window.location.search).get("quotationId");
-
     let active = true;
-    Promise.all([
-      fetch("/api/costing/options", { cache: "no-store" }),
-      fetch("/api/quotations", { cache: "no-store" }),
-      fetch("/api/quotations/uplift-options", { cache: "no-store" }),
-    ])
-      .then(async ([optionsResponse, quotationResponse, upliftResponse]) => {
-        const [optionsBody, quotationBody, upliftBody] = await Promise.all([
-          optionsResponse.json(),
+    const load = async () => {
+      try {
+        const optionsResponse = await fetch("/api/costing/options", {
+          cache: "no-store",
+        });
+        const optionsBody = await optionsResponse.json();
+        if (!optionsResponse.ok) {
+          throw new Error(optionsBody.error ?? "Costing options could not be loaded.");
+        }
+        if (!active) return;
+        setOptions(optionsBody);
+
+        if (calculatorMode) return;
+        const requestedQuote =
+          initialQuotationId ||
+          new URLSearchParams(window.location.search).get("quotationId");
+        const [quotationResponse, upliftResponse] = await Promise.all([
+          fetch("/api/quotations", { cache: "no-store" }),
+          fetch("/api/quotations/uplift-options", { cache: "no-store" }),
+        ]);
+        const [quotationBody, upliftBody] = await Promise.all([
           quotationResponse.json(),
           upliftResponse.json(),
         ]);
-        if (!optionsResponse.ok) throw new Error(optionsBody.error ?? "Costing options could not be loaded.");
-        if (!quotationResponse.ok) throw new Error(quotationBody.error ?? "Quotations could not be loaded.");
-        if (!upliftResponse.ok) throw new Error(upliftBody.error ?? "Selling-price options could not be loaded.");
-        return { optionsBody, quotations: quotationBody.quotations, upliftBody };
-      })
-      .then(({ optionsBody, quotations: records, upliftBody }) => {
+        if (!quotationResponse.ok) {
+          throw new Error(quotationBody.error ?? "Quotations could not be loaded.");
+        }
+        if (!upliftResponse.ok) {
+          throw new Error(upliftBody.error ?? "Selling-price options could not be loaded.");
+        }
         if (!active) return;
-        setOptions(optionsBody);
         setUpliftOptions(upliftBody.options);
         setCanSelectUplift(upliftBody.canSelect);
         setSelectedUpliftId(upliftBody.options[0]?.id ?? "");
-        const availableQuotes = records.filter((quote: QuotationOption) => quote.status === "DRAFT");
+        const availableQuotes = quotationBody.quotations.filter(
+          (quote: QuotationOption) => quote.status === "DRAFT",
+        );
         setQuotations(availableQuotes);
         const selectedQuote = requestedQuote
           ? availableQuotes.find(
@@ -243,11 +267,21 @@ export function ProductionCostingForm({
           : availableQuotes[0];
         if (selectedQuote) setQuotationId(selectedQuote._id);
         else if (requestedQuote) setQuotationId(requestedQuote);
-      })
-      .catch((reason: Error) => { if (active) setError(reason.message); })
-      .finally(() => { if (active) setLoading(false); });
+      } catch (reason) {
+        if (active) {
+          setError(
+            reason instanceof Error
+              ? reason.message
+              : "Costing options could not be loaded.",
+          );
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    void load();
     return () => { active = false; };
-  }, [initialQuotationId]);
+  }, [calculatorMode, initialQuotationId]);
 
   useEffect(() => {
     if (!quotationId) return;
@@ -360,7 +394,7 @@ export function ProductionCostingForm({
   }, [quotationId]);
 
   const missingFields: string[] = [];
-  if (!quotationId) missingFields.push("draft quotation");
+  if (!calculatorMode && !quotationId) missingFields.push("draft quotation");
   if (!isPositiveNumber(paper.length)) missingFields.push("paper length");
   if (!isPositiveNumber(paper.breadth)) missingFields.push("paper breadth");
   if (!isPositiveNumber(paper.gsm)) missingFields.push("GSM");
@@ -411,6 +445,9 @@ export function ProductionCostingForm({
       ...(canSelectUplift && !selectedUpliftId ? ["selling-price slab"] : []),
     ],
   ];
+  if (calculatorMode) {
+    missingByStep[productionSteps.length - 1] = missingFields;
+  }
   const currentStepMissing = missingByStep[step] ?? missingFields;
 
   function changeDimensionUnit(nextUnit: DimensionUnit) {
@@ -460,7 +497,7 @@ export function ProductionCostingForm({
     setFinalizedStatus("");
     setFinalSellingPrice("");
     const payload = {
-      quotationId,
+      ...(!calculatorMode ? { quotationId } : {}),
       dimensionUnit,
       paper: {
         ...(paper.presetId ? { presetId: paper.presetId } : {}),
@@ -507,16 +544,29 @@ export function ProductionCostingForm({
     };
 
     try {
-      const response = await fetch("/api/costing/calculate", {
+      const response = await fetch(
+        calculatorMode ? "/api/costing/preview" : "/api/costing/calculate",
+        {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
-      });
+        },
+      );
       const body = await response.json();
       if (!response.ok) {
         const details = Array.isArray(body.details) ? body.details.join(" ") : "";
         const version = body.pricingVersion ? ` (pricing v${body.pricingVersion})` : "";
-        throw new Error([`${body.error ?? "Costing could not be saved."}${version}`, details].filter(Boolean).join(" "));
+        throw new Error([`${body.error ?? (calculatorMode ? "Price could not be calculated." : "Costing could not be saved.")}${version}`, details].filter(Boolean).join(" "));
+      }
+      if (calculatorMode) {
+        setAdminCostingResult({
+          moduleCosts: body.moduleCosts,
+          totalJobCost: body.totalJobCost,
+          pricingVersion: body.pricingVersion,
+          metrics: body.metrics,
+        });
+        setSuccess("Price calculated. This result has not been saved.");
+        return;
       }
       const currentQuote = quotations.find((quote) => quote._id === quotationId);
       const quoteToFinalize = currentQuote ?? {
@@ -632,9 +682,25 @@ export function ProductionCostingForm({
     <section className="mx-auto max-w-5xl space-y-5">
       {!embedded && !finalizedStatus && (
         <header>
-          <p className="text-xs font-medium text-slate-500">Production workspace</p>
-          <h1 className="mt-1 text-[25px] font-semibold tracking-tight text-slate-900">Production costing</h1>
-          <p className="mt-1 text-sm text-slate-500">Enter production specifications. Internal costs are calculated and stored securely on the server.</p>
+          <Link href="/admin" className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-[#a51e2a]">
+            <ArrowLeft size={14} /> Dashboard
+          </Link>
+          <p className="mt-3 text-xs font-medium text-slate-500">
+            {calculatorMode ? "One-time calculation" : "Production workspace"}
+          </p>
+          <h1 className="mt-1 text-[25px] font-semibold tracking-tight text-slate-900">
+            {calculatorMode ? "Price calculator" : "Production costing"}
+          </h1>
+          <p className="mt-1 text-sm text-slate-500">
+            {calculatorMode
+              ? "Calculate production cost without creating a quotation or saving a draft."
+              : "Enter production specifications. Internal costs are calculated and stored securely on the server."}
+          </p>
+          {calculatorMode && (
+            <p className="mt-3 rounded-lg border border-[#f5d2d5] bg-[#fff7f7] px-4 py-3 text-xs text-[#7f1d27]">
+              This result is temporary and no calculator data is saved.
+            </p>
+          )}
         </header>
       )}
       <Feedback error={error} success={success} />
@@ -741,7 +807,7 @@ export function ProductionCostingForm({
         </section>
       )}
       {options?.warning && <Notice>{options.warning}</Notice>}
-      {!embedded && !finalizedStatus && (
+      {showQuotationReference && !embedded && !finalizedStatus && (
         <div className="rounded-lg border border-slate-200 bg-white p-4 sm:p-5">
           <label className="block max-w-xl text-xs font-semibold text-slate-700">
             Quotation reference
@@ -756,7 +822,7 @@ export function ProductionCostingForm({
 
       {!embedded && !finalizedStatus && (
         <nav className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-8" aria-label="Costing steps">
-          {steps.map((label, index) => {
+          {visibleSteps.map((label, index) => {
             const complete = missingByStep[index].length === 0;
             return (
               <button
@@ -939,7 +1005,7 @@ export function ProductionCostingForm({
         </div>
       )}
 
-      {!finalizedStatus && step === 7 && (
+      {!calculatorMode && !finalizedStatus && step === 7 && (
         <Panel title="Selling-price uplift slabs" detail="Choose the administrator-configured uplift slab for this quotation.">
           {canSelectUplift ? (
             <Field label="Selling-price uplift slab">
@@ -971,10 +1037,10 @@ export function ProductionCostingForm({
           <div>
             <p className="font-semibold">
               {currentStepMissing.length > 0
-                ? step === steps.length - 1
+                ? step === visibleSteps.length - 1
                   ? "Complete these fields to calculate price:"
                   : "Complete these fields before continuing:"
-                : step === steps.length - 1
+                : step === visibleSteps.length - 1
                   ? "All required fields are complete. You can calculate the price."
                   : "This step is ready. You can continue."}
             </p>
@@ -987,7 +1053,7 @@ export function ProductionCostingForm({
 
       {!finalizedStatus && <div className="flex items-center justify-between gap-3">
         <button type="button" disabled={step === 0} onClick={() => setStep(step - 1)} className="inline-flex h-10 items-center gap-2 rounded-md border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"><ArrowLeft size={14} /> Back</button>
-        {step < steps.length - 1 ? (
+        {step < visibleSteps.length - 1 ? (
           <button type="button" disabled={loading || currentStepMissing.length > 0} onClick={() => setStep(step + 1)} className="inline-flex h-10 items-center gap-2 rounded-md bg-[#214f66] px-4 text-xs font-semibold text-white hover:bg-[#193f52] disabled:cursor-not-allowed disabled:opacity-50">Continue <ArrowRight size={14} /></button>
         ) : (
           <button type="button" disabled={pending || loading || currentStepMissing.length > 0} onClick={() => void submit()} className="inline-flex h-10 items-center gap-2 rounded-md bg-[#214f66] px-4 text-xs font-semibold text-white hover:bg-[#193f52] disabled:cursor-not-allowed disabled:opacity-50">{pending ? "Calculating securely…" : "Calculate price"}</button>

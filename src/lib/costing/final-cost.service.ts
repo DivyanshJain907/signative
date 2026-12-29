@@ -8,10 +8,15 @@ import { calculatePrinting } from "@/lib/costing/printing.service";
 import { calculatePvcPet } from "@/lib/costing/pvc.service";
 import { calculateTreatments } from "@/lib/costing/treatment.service";
 import { decimal, requireRate } from "@/lib/costing/decimal";
-import type { CostingInput, PricingConfiguration } from "@/types/costing";
+import { CostingRuleError } from "@/lib/costing/errors";
+import { normalizeCostingDimensions } from "@/lib/costing/normalize-dimensions";
+import type {
+  CostingSpecifications,
+  PricingConfiguration,
+} from "@/types/costing";
 
 export function calculateJobCost(
-  input: CostingInput,
+  input: CostingSpecifications,
   pricing: PricingConfiguration,
 ) {
   const paper = calculatePaper(input.paper, pricing);
@@ -86,4 +91,34 @@ export function calculateJobCost(
       pvcPet: pvcPet.breakdown,
     },
   };
+}
+
+export function calculateConfiguredJobCost(
+  input: CostingSpecifications,
+  pricing: PricingConfiguration,
+) {
+  let normalizedInput = normalizeCostingDimensions(input);
+  if (normalizedInput.paper.presetId) {
+    const preset = pricing.paper.presets.find(
+      (candidate) => candidate.id === normalizedInput.paper.presetId,
+    );
+    if (!preset) {
+      throw new CostingRuleError(
+        "The selected product preset is no longer available.",
+        "INVALID_COSTING_INPUT",
+        400,
+      );
+    }
+    normalizedInput = {
+      ...normalizedInput,
+      paper: {
+        ...normalizedInput.paper,
+        length: preset.paperLength,
+        breadth: preset.paperBreadth,
+        gsm: preset.gsm,
+        paperType: preset.paperType,
+      },
+    };
+  }
+  return calculateJobCost(normalizedInput, pricing);
 }

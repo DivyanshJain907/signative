@@ -3,8 +3,8 @@
 import {
   ArrowUpRight,
   Building2,
+  Calculator,
   ClipboardList,
-  FilePlus2,
   FileText,
   Users,
 } from "lucide-react";
@@ -86,12 +86,12 @@ export function DashboardHome({ role }: { role: UserRole }) {
           </p>
         </div>
         <Link
-          href={isAdmin ? "/admin/new-quotation" : "/employee/new-quotation"}
+          href={isAdmin ? "/admin/calculator" : "/employee/new-quotation"}
           prefetch={false}
-          className="inline-flex h-10 items-center justify-center gap-2 self-start rounded-md bg-[#214f66] px-4 text-xs font-semibold text-white hover:bg-[#193f52] sm:self-auto"
+          className="inline-flex h-10 items-center justify-center gap-2 self-start rounded-md bg-[#a51e2a] px-4 text-xs font-semibold text-white hover:bg-[#861722] sm:self-auto"
         >
-          Create quotation
-          {isAdmin ? <FilePlus2 size={15} /> : <ArrowUpRight size={15} />}
+          {isAdmin ? "Open price calculator" : "Create quotation"}
+          {isAdmin ? <Calculator size={16} /> : <ArrowUpRight size={15} />}
         </Link>
       </div>
 

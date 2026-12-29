@@ -1,0 +1,68 @@
+import { NextResponse } from "next/server";
+import { handleApiError } from "@/lib/api-response";
+import { requireUser } from "@/lib/authorization";
+import { calculateConfiguredJobCost } from "@/lib/costing/final-cost.service";
+import { configuredMoney } from "@/lib/costing/decimal";
+import { connectToDatabase } from "@/lib/db";
+import {
+  costingPreviewInputSchema,
+  pricingConfigurationSchema,
+} from "@/lib/costing/schemas";
+import { PricingConfigurationModel } from "@/models/pricing/PricingConfiguration";
+
+export async function POST(request: Request) {
+  try {
+    await requireUser("ADMIN");
+    const parsedInput = costingPreviewInputSchema.safeParse(await request.json());
+    if (!parsedInput.success) throw parsedInput.error;
+
+    await connectToDatabase();
+    const activePricing = await PricingConfigurationModel.findOne({
+      isActive: true,
+    }).lean();
+    if (!activePricing) {
+      return NextResponse.json(
+        {
+          error:
+            "No active pricing configuration exists. Ask an administrator to publish one.",
+        },
+        { status: 409 },
+      );
+    }
+
+    const configResult = pricingConfigurationSchema.safeParse(
+      activePricing.configuration,
+    );
+    if (!configResult.success) {
+      return NextResponse.json(
+        {
+          error:
+            "The active pricing configuration is invalid. An administrator must review it.",
+          pricingVersion: activePricing.version,
+          details: configResult.error.issues.map((issue) =>
+            `${issue.path.join(".") || "configuration"}: ${issue.message}`,
+          ),
+        },
+        { status: 409 },
+      );
+    }
+
+    const result = calculateConfiguredJobCost(
+      parsedInput.data,
+      configResult.data,
+    );
+    return NextResponse.json({
+      pricingVersion: activePricing.version,
+      moduleCosts: Object.fromEntries(
+        Object.entries(result.moduleCosts).map(([name, amount]) => [
+          name,
+          configuredMoney(amount, configResult.data),
+        ]),
+      ),
+      totalJobCost: configuredMoney(result.total, configResult.data),
+      metrics: result.metrics,
+    });
+  } catch (error) {
+    return handleApiError(error);
+  }
+}
