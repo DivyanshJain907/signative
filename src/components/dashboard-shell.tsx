@@ -78,8 +78,8 @@ export function DashboardShell({
           {role === "ADMIN" ? "Administration" : "Quotation workspace"}
         </span>
       </Link>
-      <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-5" aria-label="Main navigation">
-        <p className="mb-3 px-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+      <nav className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-5" aria-label="Main navigation">
+        <p className="mb-3 px-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#a51e2a]">
           Workspace
         </p>
         {navigation.map(({ href, label, icon: Icon }) => {
@@ -92,21 +92,28 @@ export function DashboardShell({
               href={href}
               prefetch={false}
               onClick={() => setMenuOpen(false)}
-              className={`flex h-10 items-center gap-3 rounded-md px-3 text-[13px] transition-colors ${
+              aria-current={active ? "page" : undefined}
+              className={`flex h-12 items-center gap-3 rounded-lg px-3.5 text-sm transition-colors ${
                 active
-                  ? "bg-[#eaf0f3] font-semibold text-[#214f66]"
-                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                  ? "bg-[#fff0f1] font-semibold text-[#a51e2a] ring-1 ring-inset ring-[#f5d2d5]"
+                  : "font-medium text-slate-700 hover:bg-[#fff7f7] hover:text-[#a51e2a]"
               }`}
             >
-              <Icon size={17} strokeWidth={1.8} />
+              <span className={`grid size-8 shrink-0 place-items-center rounded-md ${
+                active
+                  ? "bg-white text-[#a51e2a] shadow-sm"
+                  : "bg-[#fff7f7] text-[#a51e2a]"
+              }`}>
+                <Icon size={19} strokeWidth={2} />
+              </span>
               {label}
             </Link>
           );
         })}
       </nav>
       <div className="shrink-0 border-t border-slate-200 p-4">
-        <div className="flex items-center gap-3 rounded-md bg-slate-50 p-3">
-          <div className="grid size-9 shrink-0 place-items-center rounded-full bg-[#dce7ec] text-xs font-bold text-[#214f66]">
+        <div className="flex items-center gap-3 rounded-lg border border-[#f5e1e2] bg-[#fffafa] p-3">
+          <div className="grid size-10 shrink-0 place-items-center rounded-full bg-[#ffe4e6] text-sm font-bold text-[#a51e2a]">
             {name.slice(0, 1).toUpperCase()}
           </div>
           <div className="min-w-0 flex-1">
@@ -118,9 +125,9 @@ export function DashboardShell({
             title="Sign out"
             aria-label="Sign out"
             onClick={() => signOut({ callbackUrl: "/login" })}
-            className="rounded p-1.5 text-slate-500 hover:bg-white hover:text-slate-900"
+            className="grid size-9 place-items-center rounded-lg text-[#a51e2a] transition-colors hover:bg-[#fff0f1]"
           >
-            <LogOut size={16} />
+            <LogOut size={18} />
           </button>
         </div>
       </div>
@@ -153,15 +160,15 @@ export function DashboardShell({
               aria-label={sidebarOpen ? "Close sidebar" : "Open sidebar"}
               title={sidebarOpen ? "Close sidebar" : "Open sidebar"}
               onClick={() => setSidebarOpen((open) => !open)}
-              className="hidden rounded-md p-2 text-slate-600 hover:bg-slate-100 lg:inline-flex"
+              className="hidden size-10 items-center justify-center rounded-lg border border-[#f5d2d5] bg-white text-[#a51e2a] transition-colors hover:bg-[#fff0f1] lg:inline-flex"
             >
-              {sidebarOpen ? <PanelLeftClose size={19} /> : <PanelLeftOpen size={19} />}
+              {sidebarOpen ? <PanelLeftClose size={20} /> : <PanelLeftOpen size={20} />}
             </button>
             <button
               type="button"
               aria-label={menuOpen ? "Close menu" : "Open menu"}
               onClick={() => setMenuOpen(!menuOpen)}
-              className="rounded-md p-2 text-slate-600 hover:bg-slate-100 lg:hidden"
+              className="rounded-lg border border-[#f5d2d5] bg-white p-2.5 text-[#a51e2a] hover:bg-[#fff0f1] lg:hidden"
             >
               {menuOpen ? <X size={19} /> : <Menu size={19} />}
             </button>
