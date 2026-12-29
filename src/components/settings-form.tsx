@@ -1,6 +1,7 @@
 "use client";
 
-import { Save } from "lucide-react";
+import { Package, Save, Settings2, Users } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { Feedback } from "@/components/employee-manager";
 
@@ -96,6 +97,29 @@ export function SettingsForm() {
         <p className="mt-1 text-sm text-slate-500">Manage company identity, salesperson choices, and quotation preferences.</p>
       </header>
       <Feedback error={error} success={success} />
+      <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-label="Additional settings">
+        <Link href="/admin/products" className="flex items-center gap-3 rounded-lg border border-slate-200 bg-white p-4 transition-colors hover:border-[#91aebc] hover:bg-slate-50">
+          <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-[#eff5f7] text-[#214f66]"><Package size={19} /></span>
+          <span>
+            <span className="block text-sm font-semibold text-slate-900">Products</span>
+            <span className="mt-1 block text-xs text-slate-500">Manage the product catalog.</span>
+          </span>
+        </Link>
+        <Link href="/admin/employees" className="flex items-center gap-3 rounded-lg border border-slate-200 bg-white p-4 transition-colors hover:border-[#91aebc] hover:bg-slate-50">
+          <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-[#eff5f7] text-[#214f66]"><Users size={19} /></span>
+          <span>
+            <span className="block text-sm font-semibold text-slate-900">Employees</span>
+            <span className="mt-1 block text-xs text-slate-500">Manage employee accounts and access.</span>
+          </span>
+        </Link>
+        <Link href="/admin/pricing" className="flex items-center gap-3 rounded-lg border border-slate-200 bg-white p-4 transition-colors hover:border-[#91aebc] hover:bg-slate-50">
+          <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-[#eff5f7] text-[#214f66]"><Settings2 size={19} /></span>
+          <span>
+            <span className="block text-sm font-semibold text-slate-900">Pricing Management</span>
+            <span className="mt-1 block text-xs text-slate-500">Manage selling-price options.</span>
+          </span>
+        </Link>
+      </section>
       <form onSubmit={save} className="max-w-3xl space-y-5 rounded-lg border border-slate-200 bg-white p-5 sm:p-6">
         <div>
           <label className="text-xs font-semibold text-slate-700" htmlFor="companyName">Company name</label>

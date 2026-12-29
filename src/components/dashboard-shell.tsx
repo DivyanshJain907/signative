@@ -1,19 +1,15 @@
 "use client";
 
 import {
-  Activity,
   Archive,
-  BarChart3,
-  Building2,
   ChartNoAxesCombined,
-  FilePlus2,
   FileText,
   LayoutDashboard,
   LogOut,
   Menu,
-  Package,
+  PanelLeftClose,
+  PanelLeftOpen,
   Settings,
-  Shield,
   Users,
   X,
 } from "lucide-react";
@@ -26,24 +22,15 @@ import type { UserRole } from "@/types/domain";
 
 const adminNavigation = [
   { label: "Dashboard", href: "/admin", icon: LayoutDashboard },
-  { label: "Create New Quotation", href: "/admin/new-quotation", icon: FilePlus2 },
   { label: "Quotations", href: "/admin/quotations", icon: FileText },
-  { label: "Clients", href: "/admin/clients", icon: Building2 },
-  { label: "Products", href: "/admin/products", icon: Package },
-  { label: "Employees", href: "/admin/employees", icon: Users },
-  { label: "Pricing Management", href: "/admin/pricing", icon: Shield },
   { label: "Costing Snapshots", href: "/admin/costing", icon: ChartNoAxesCombined },
-  { label: "Reports", href: "/admin/reports", icon: BarChart3 },
-  { label: "Audit Logs", href: "/admin/audit", icon: Activity },
   { label: "Settings", href: "/admin/settings", icon: Settings },
 ];
 
 const employeeNavigation = [
   { label: "Dashboard", href: "/employee", icon: LayoutDashboard },
-  { label: "Create New Quotation", href: "/employee/new-quotation", icon: FilePlus2 },
   { label: "My Quotations", href: "/employee/quotations", icon: FileText },
   { label: "Draft Quotations", href: "/employee/drafts", icon: Archive },
-  { label: "Client Records", href: "/employee/clients", icon: Building2 },
   { label: "My Profile", href: "/employee/profile", icon: Users },
 ];
 
@@ -60,11 +47,17 @@ export function DashboardShell({
 }) {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
   const navigation = role === "ADMIN" ? adminNavigation : employeeNavigation;
   const currentPage =
     navigation.find(
       (item) => item.href === pathname || (item.href !== `/${role.toLowerCase()}` && pathname.startsWith(`${item.href}/`)),
-    )?.label ?? (role === "ADMIN" ? "Dashboard" : "Dashboard");
+    )?.label ??
+    (role === "ADMIN" && pathname.startsWith("/admin/products")
+      ? "Products"
+      : role === "ADMIN" && pathname.startsWith("/admin/employees")
+        ? "Employees"
+        : "Dashboard");
 
   const sidebar = (
     <div className="flex h-full flex-col">
@@ -136,7 +129,7 @@ export function DashboardShell({
 
   return (
     <div className="min-h-screen">
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[252px] border-r border-slate-200 bg-white lg:block">
+      <aside className={`fixed inset-y-0 left-0 z-30 hidden w-[252px] border-r border-slate-200 bg-white ${sidebarOpen ? "lg:block" : ""}`}>
         {sidebar}
       </aside>
       {menuOpen && (
@@ -152,9 +145,18 @@ export function DashboardShell({
           </aside>
         </div>
       )}
-      <div className="lg:pl-[252px]">
+      <div className={sidebarOpen ? "lg:pl-[252px]" : "lg:pl-0"}>
         <header className="sticky top-0 z-20 flex h-[68px] items-center justify-between border-b border-slate-200 bg-white/95 px-4 backdrop-blur sm:px-7">
           <div className="flex items-center gap-3">
+            <button
+              type="button"
+              aria-label={sidebarOpen ? "Close sidebar" : "Open sidebar"}
+              title={sidebarOpen ? "Close sidebar" : "Open sidebar"}
+              onClick={() => setSidebarOpen((open) => !open)}
+              className="hidden rounded-md p-2 text-slate-600 hover:bg-slate-100 lg:inline-flex"
+            >
+              {sidebarOpen ? <PanelLeftClose size={19} /> : <PanelLeftOpen size={19} />}
+            </button>
             <button
               type="button"
               aria-label={menuOpen ? "Close menu" : "Open menu"}

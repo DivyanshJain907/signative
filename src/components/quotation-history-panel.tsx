@@ -78,10 +78,20 @@ export function QuotationHistoryPanel({ role, approvalQueue = false }: { role: "
 
   return (
     <section className="space-y-5">
-      <header>
-        <p className="text-xs font-medium text-slate-500">{approvalQueue ? "Administrator review" : "Quotation records"}</p>
-        <h1 className="mt-1 text-[25px] font-semibold tracking-tight text-slate-900">{approvalQueue ? "Approval queue" : role === "ADMIN" ? "Quotation history" : "My quotations"}</h1>
-        <p className="mt-1 text-sm text-slate-500">{approvalQueue ? "Review submitted quotations and approve or reject them." : role === "ADMIN" ? "Browse quotation files by salesperson, then company." : "Search and filter your quotation records."}</p>
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-xs font-medium text-slate-500">{approvalQueue ? "Administrator review" : "Quotation records"}</p>
+          <h1 className="mt-1 text-[25px] font-semibold tracking-tight text-slate-900">{approvalQueue ? "Approval queue" : role === "ADMIN" ? "Quotation history" : "My quotations"}</h1>
+          <p className="mt-1 text-sm text-slate-500">{approvalQueue ? "Review submitted quotations and approve or reject them." : role === "ADMIN" ? "Browse quotation files by salesperson, then company." : "Search and filter your quotation records."}</p>
+        </div>
+        {!approvalQueue && (
+          <Link
+            href={role === "ADMIN" ? "/admin/new-quotation" : "/employee/new-quotation"}
+            className="inline-flex h-10 items-center justify-center rounded-md bg-[#a51e2a] px-4 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-[#861722]"
+          >
+            Create New Quotation
+          </Link>
+        )}
       </header>
 
       {error && <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">{error}</p>}
