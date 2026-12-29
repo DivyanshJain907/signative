@@ -288,4 +288,47 @@ export const costingInputSchema = costingSpecificationsBaseSchema
   .superRefine(validateCostingSpecifications);
 
 export const costingPreviewInputSchema = costingSpecificationsBaseSchema
-  .superRefine(validateCostingSpecifications);
+  .extend({
+    rateOverrides: z.object({
+      paperRatePerKg: nonNegative,
+      hotFoilingBlockCharge: nonNegative.optional(),
+      dieCreationCharge: nonNegative.optional(),
+      embossBlockCharge: nonNegative.optional(),
+    }),
+  })
+  .superRefine((input, context) => {
+    const { rateOverrides, ...specifications } = input;
+    validateCostingSpecifications(specifications, context);
+
+    if (
+      specifications.treatment.hotFoiling.required &&
+      specifications.treatment.hotFoiling.blockRequired &&
+      rateOverrides.hotFoilingBlockCharge === undefined
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: ["rateOverrides", "hotFoilingBlockCharge"],
+        message: "Enter the hot foiling block charge.",
+      });
+    }
+    if (
+      specifications.dieCutting.newDieRequired &&
+      rateOverrides.dieCreationCharge === undefined
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: ["rateOverrides", "dieCreationCharge"],
+        message: "Enter the new die charge.",
+      });
+    }
+    if (
+      specifications.dieCutting.embossBlockRequired &&
+      rateOverrides.embossBlockCharge === undefined
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: ["rateOverrides", "embossBlockCharge"],
+        message: "Enter the emboss block charge.",
+      });
+    }
+  });

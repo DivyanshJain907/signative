@@ -47,10 +47,57 @@ export async function POST(request: Request) {
       );
     }
 
-    const result = calculateConfiguredJobCost(
-      parsedInput.data,
-      configResult.data,
-    );
+    const { rateOverrides, ...specifications } = parsedInput.data;
+    const pricing = configResult.data;
+    const blockCharges = { ...pricing.treatment.hotFoiling.blockCharges };
+    if (
+      specifications.treatment.hotFoiling.required &&
+      specifications.treatment.hotFoiling.blockRequired &&
+      specifications.treatment.hotFoiling.blockType &&
+      rateOverrides.hotFoilingBlockCharge !== undefined
+    ) {
+      blockCharges[specifications.treatment.hotFoiling.blockType] =
+        rateOverrides.hotFoilingBlockCharge;
+    }
+
+    const dieCreationCharges = { ...pricing.dieCutting.dieCreationCharges };
+    if (
+      specifications.dieCutting.newDieRequired &&
+      specifications.dieCutting.dieType &&
+      rateOverrides.dieCreationCharge !== undefined
+    ) {
+      dieCreationCharges[specifications.dieCutting.dieType] =
+        rateOverrides.dieCreationCharge;
+    }
+    const embossBlockCharge =
+      specifications.dieCutting.embossBlockRequired &&
+      rateOverrides.embossBlockCharge !== undefined
+        ? rateOverrides.embossBlockCharge
+        : pricing.dieCutting.embossBlockCharge;
+
+    const previewPricing = {
+      ...pricing,
+      paper: {
+        ...pricing.paper,
+        ratesPerKg: {
+          ...pricing.paper.ratesPerKg,
+          [specifications.paper.paperType]: rateOverrides.paperRatePerKg,
+        },
+      },
+      treatment: {
+        ...pricing.treatment,
+        hotFoiling: {
+          ...pricing.treatment.hotFoiling,
+          blockCharges,
+        },
+      },
+      dieCutting: {
+        ...pricing.dieCutting,
+        dieCreationCharges,
+        embossBlockCharge,
+      },
+    };
+    const result = calculateConfiguredJobCost(specifications, previewPricing);
     return NextResponse.json({
       pricingVersion: activePricing.version,
       moduleCosts: Object.fromEntries(

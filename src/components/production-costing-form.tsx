@@ -167,17 +167,21 @@ export function ProductionCostingForm({
   const [dimensionUnit, setDimensionUnit] = useState<DimensionUnit>(initialDimensionUnit);
   const previousInitialDimensionUnit = useRef(initialDimensionUnit);
   const [paper, setPaper] = useState(initialPaper);
+  const [paperRatePerKg, setPaperRatePerKg] = useState("");
   const [side, setSide] = useState<"NONE" | "SINGLE_SIDE" | "BOTH_SIDES">("SINGLE_SIDE");
   const [laminations, setLaminations] = useState<string[]>([]);
   const [laminationDoubleSide, setLaminationDoubleSide] = useState(false);
   const [hotFoiling, setHotFoiling] = useState({ required: false, patches: [{ length: "", breadth: "" }] as FoilPatch[], blockRequired: false, blockType: "" as "" | "SMALL" | "BIG" });
+  const [hotFoilingBlockCharge, setHotFoilingBlockCharge] = useState("");
   const [hybridUv, setHybridUv] = useState({ required: false, blanketRequired: false, plateRequired: false });
   const [spotUv, setSpotUv] = useState({ required: false, positiveRequired: false, frameRequired: false });
   const [varnishRequired, setVarnishRequired] = useState(false);
   const [corrosion, setCorrosion] = useState({ required: false, type: "" as "" | "WHITE" | "BROWN" });
   const [complexity, setComplexity] = useState("");
   const [newDie, setNewDie] = useState({ required: false, type: "" as "" | "NORMAL" | "HARD" });
+  const [dieCreationCharge, setDieCreationCharge] = useState("");
   const [embossBlockRequired, setEmbossBlockRequired] = useState(false);
+  const [embossBlockCharge, setEmbossBlockCharge] = useState("");
   const [pasting, setPasting] = useState({ window: "NONE", side: "NONE", bottom: "NONE", sideTape: "NONE" });
   const [pvcPet, setPvcPet] = useState<PvcEntry[]>([
     { material: "PVC_150_MICRON", length: "", breadth: "", sides: "1" },
@@ -398,6 +402,9 @@ export function ProductionCostingForm({
   if (!isPositiveNumber(paper.length)) missingFields.push("paper length");
   if (!isPositiveNumber(paper.breadth)) missingFields.push("paper breadth");
   if (!isPositiveNumber(paper.gsm)) missingFields.push("GSM");
+  if (calculatorMode && !isNonNegativeNumber(paperRatePerKg)) {
+    missingFields.push("paper rate per kg");
+  }
   if (!isPositiveInteger(paper.sheets)) missingFields.push("number of sheets");
   if (!isPositiveInteger(paper.totalBoxes)) {
     missingFields.push("total boxes");
@@ -412,11 +419,32 @@ export function ProductionCostingForm({
       if (!isPositiveNumber(patch.breadth)) missingFields.push(`foiling patch ${index + 1} breadth`);
     });
     if (hotFoiling.blockRequired && !hotFoiling.blockType) missingFields.push("hot foiling block type");
+    if (
+      calculatorMode &&
+      hotFoiling.blockRequired &&
+      !isNonNegativeNumber(hotFoilingBlockCharge)
+    ) {
+      missingFields.push("hot foiling block rate");
+    }
   }
   if (corrosion.required && !corrosion.type) {
     missingFields.push("corrosion type");
   }
   if (newDie.required && !newDie.type) missingFields.push("die type");
+  if (
+    calculatorMode &&
+    newDie.required &&
+    !isNonNegativeNumber(dieCreationCharge)
+  ) {
+    missingFields.push("new die rate");
+  }
+  if (
+    calculatorMode &&
+    embossBlockRequired &&
+    !isNonNegativeNumber(embossBlockCharge)
+  ) {
+    missingFields.push("emboss block rate");
+  }
   pvcPet.forEach((material, index) => {
     if (material.length.trim() === "" && material.breadth.trim() === "") return;
     if (!isPositiveNumber(material.length)) {
@@ -432,13 +460,13 @@ export function ProductionCostingForm({
 
   const missingByStep = [
     missingFields.filter((field) =>
-      ["draft quotation", "paper length", "paper breadth", "GSM", "number of sheets", "total boxes"].includes(field),
+      ["draft quotation", "paper length", "paper breadth", "GSM", "paper rate per kg", "number of sheets", "total boxes"].includes(field),
     ),
     [],
     [],
-    missingFields.filter((field) => field.startsWith("foiling ") || field === "hot foiling block type"),
+    missingFields.filter((field) => field.startsWith("foiling ") || field === "hot foiling block type" || field === "hot foiling block rate"),
     missingFields.filter((field) => field === "corrosion type"),
-    missingFields.filter((field) => field === "die complexity" || field === "die type"),
+    missingFields.filter((field) => field === "die complexity" || field === "die type" || field === "new die rate" || field === "emboss block rate"),
     missingFields.filter((field) => field.startsWith("PVC/PET ")),
     [
       ...missingFields,
@@ -474,6 +502,7 @@ export function ProductionCostingForm({
 
   function applyPreset(id: string) {
     const preset = options?.presets.find((item) => item.id === id);
+    if (calculatorMode) setPaperRatePerKg("");
     setPaper(
       preset
         ? {
@@ -547,9 +576,27 @@ export function ProductionCostingForm({
       const response = await fetch(
         calculatorMode ? "/api/costing/preview" : "/api/costing/calculate",
         {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ...payload,
+            ...(calculatorMode
+              ? {
+                  rateOverrides: {
+                    paperRatePerKg: parseRate(paperRatePerKg),
+                    ...(hotFoiling.required && hotFoiling.blockRequired
+                      ? { hotFoilingBlockCharge: parseRate(hotFoilingBlockCharge) }
+                      : {}),
+                    ...(newDie.required
+                      ? { dieCreationCharge: parseRate(dieCreationCharge) }
+                      : {}),
+                    ...(embossBlockRequired
+                      ? { embossBlockCharge: parseRate(embossBlockCharge) }
+                      : {}),
+                  },
+                }
+              : {}),
+          }),
         },
       );
       const body = await response.json();
@@ -863,10 +910,29 @@ export function ProductionCostingForm({
             <NumberField label="Number of sheets" value={paper.sheets} onChange={(value) => setPaper({ ...paper, sheets: value })} integer required />
             <NumberField label="Total boxes" value={paper.totalBoxes} onChange={(value) => setPaper({ ...paper, totalBoxes: value })} integer required />
             <Field label="Paper type">
-              <select value={paper.paperType} onChange={(event) => setPaper({ ...paper, paperType: event.target.value as PaperType, presetId: "" })} className={controlClass}>
+              <select
+                value={paper.paperType}
+                onChange={(event) => {
+                  setPaper({
+                    ...paper,
+                    paperType: event.target.value as PaperType,
+                    presetId: "",
+                  });
+                  if (calculatorMode) setPaperRatePerKg("");
+                }}
+                className={controlClass}
+              >
                 {paperTypes.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
               </select>
             </Field>
+            {calculatorMode && (
+              <RateField
+                label={`${paperTypes.find((option) => option.value === paper.paperType)?.label ?? paper.paperType} rate per kg (₹)`}
+                value={paperRatePerKg}
+                onChange={setPaperRatePerKg}
+                required
+              />
+            )}
           </div>
         </Panel>
       )}
@@ -911,7 +977,10 @@ export function ProductionCostingForm({
                   ))}
                   <button type="button" disabled={hotFoiling.patches.length >= 20} onClick={() => setHotFoiling({ ...hotFoiling, patches: [...hotFoiling.patches, { length: "", breadth: "" }] })} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40"><Plus size={13} /> Add foil patch</button>
                   <div className="grid gap-4 border-t border-slate-100 pt-3 sm:grid-cols-2">
-                    <Check label="Block required" checked={hotFoiling.blockRequired} onChange={(blockRequired) => setHotFoiling({ ...hotFoiling, blockRequired, blockType: blockRequired ? hotFoiling.blockType : "" })} />
+                    <Check label="Block required" checked={hotFoiling.blockRequired} onChange={(blockRequired) => {
+                      setHotFoiling({ ...hotFoiling, blockRequired, blockType: blockRequired ? hotFoiling.blockType : "" });
+                      if (!blockRequired) setHotFoilingBlockCharge("");
+                    }} />
                     {hotFoiling.blockRequired && <Field label="Block type">
                       <select value={hotFoiling.blockType} onChange={(event) => setHotFoiling({ ...hotFoiling, blockType: event.target.value as "" | "SMALL" | "BIG" })} className={controlClass}>
                         <option value="">Select block type</option>
@@ -919,6 +988,14 @@ export function ProductionCostingForm({
                         <option value="BIG">Big</option>
                       </select>
                     </Field>}
+                    {calculatorMode && hotFoiling.blockRequired && (
+                      <RateField
+                        label="Hot foiling block charge (₹)"
+                        value={hotFoilingBlockCharge}
+                        onChange={setHotFoilingBlockCharge}
+                        required
+                      />
+                    )}
                   </div>
                 </div>}
               </ConditionalSection>
@@ -964,7 +1041,10 @@ export function ProductionCostingForm({
               </select>
             </Field>
             <div />
-            <ConditionalSection title="New die required" checked={newDie.required} onChange={(required) => setNewDie({ required, type: required ? newDie.type : "" })}>
+            <ConditionalSection title="New die required" checked={newDie.required} onChange={(required) => {
+              setNewDie({ required, type: required ? newDie.type : "" });
+              if (!required) setDieCreationCharge("");
+            }}>
               {newDie.required && <Field label="Die type">
                 <select value={newDie.type} onChange={(event) => setNewDie({ ...newDie, type: event.target.value as typeof newDie.type })} className={controlClass}>
                   <option value="">Select die type</option>
@@ -972,8 +1052,29 @@ export function ProductionCostingForm({
                   <option value="HARD">Hard die</option>
                 </select>
               </Field>}
+              {calculatorMode && newDie.required && (
+                <RateField
+                  label="New die charge (₹)"
+                  value={dieCreationCharge}
+                  onChange={setDieCreationCharge}
+                  required
+                />
+              )}
             </ConditionalSection>
-            <Check label="Emboss block required" checked={embossBlockRequired} onChange={setEmbossBlockRequired} />
+            <div className="space-y-2">
+              <Check label="Emboss block required" checked={embossBlockRequired} onChange={(required) => {
+                setEmbossBlockRequired(required);
+                if (!required) setEmbossBlockCharge("");
+              }} />
+              {calculatorMode && embossBlockRequired && (
+                <RateField
+                  label="Emboss block charge (₹)"
+                  value={embossBlockCharge}
+                  onChange={setEmbossBlockCharge}
+                  required
+                />
+              )}
+            </div>
           </div>
         </Panel>
       )}
@@ -1103,6 +1204,12 @@ function NumberField({ label, value, onChange, required = false, integer = false
   </Field>;
 }
 
+function RateField({ label, value, onChange, required = false }: { label: string; value: string; onChange: (value: string) => void; required?: boolean }) {
+  return <Field label={label}>
+    <input type="number" min="0" step="any" value={value} onChange={(event) => onChange(event.target.value)} required={required} className={controlClass} />
+  </Field>;
+}
+
 function Check({ label, checked, onChange, disabled = false }: { label: string; checked: boolean; onChange: (checked: boolean) => void; disabled?: boolean }) {
   return <label className="flex min-h-9 items-center gap-2.5 text-xs text-slate-700">
     <input type="checkbox" checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} className="size-4 rounded border-slate-300 accent-[#214f66] disabled:cursor-not-allowed disabled:opacity-40" />
@@ -1133,6 +1240,16 @@ function Notice({ children }: { children: ReactNode }) {
 function isPositiveNumber(value: string) {
   const number = Number(value);
   return value.trim() !== "" && Number.isFinite(number) && number > 0;
+}
+
+function isNonNegativeNumber(value: string) {
+  const number = Number(value);
+  return value.trim() !== "" && Number.isFinite(number) && number >= 0;
+}
+
+function parseRate(value: string) {
+  const number = Number(value);
+  return value.trim() !== "" && Number.isFinite(number) ? number : undefined;
 }
 
 function isPositiveInteger(value: string) {
