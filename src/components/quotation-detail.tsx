@@ -78,10 +78,6 @@ function readableEnum(value: unknown, labels: Record<string, string>) {
   return labels[value] ?? value.replaceAll("_", " ").toLowerCase().replace(/^./, (letter) => letter.toUpperCase());
 }
 
-function yesNo(value: unknown) {
-  return value === true ? "Yes" : "No";
-}
-
 function SpecLine({ label, value }: { label: string; value: string }) {
   return <tr className="odd:bg-rose-50/50 even:bg-white">
     <th scope="row" className="w-1/3 px-3 py-2.5 text-left font-medium text-slate-500 sm:px-4">{label}</th>

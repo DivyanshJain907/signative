@@ -45,7 +45,6 @@ export function QuotationHistoryPanel({ role, approvalQueue = false }: { role: "
     if (status) params.set("status", status);
     if (from) params.set("from", from);
     if (to) params.set("to", to);
-    setLoading(true);
 
     void (async () => {
       const fetchPage = async (requestedPage: number) => {

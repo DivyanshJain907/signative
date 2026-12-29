@@ -252,7 +252,6 @@ export function ProductionCostingForm({
   useEffect(() => {
     if (!quotationId) return;
     let active = true;
-    setError("");
     fetch(`/api/quotations/${quotationId}`, { cache: "no-store" })
       .then(async (response) => {
         const body = await response.json();

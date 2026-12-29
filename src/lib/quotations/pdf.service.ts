@@ -1,16 +1,9 @@
 import Decimal from "decimal.js";
-import * as PDFKitModule from "pdfkit";
+import path from "node:path";
 import PDFDocument from "pdfkit";
-import Helvetica from "pdfkit/standard-fonts/Helvetica";
-import HelveticaBold from "pdfkit/standard-fonts/HelveticaBold";
 
-const registerStdFonts = (
-  PDFKitModule as unknown as {
-    registerStdFonts: (...fontData: unknown[]) => void;
-  }
-).registerStdFonts;
-
-registerStdFonts(Helvetica, HelveticaBold);
+const regularFont = path.join(process.cwd(), "public", "fonts", "SegoeUI-Regular.ttf");
+const boldFont = path.join(process.cwd(), "public", "fonts", "SegoeUI-Bold.ttf");
 
 export type ClientFacingQuotation = {
   quotationNumber: string;
@@ -179,7 +172,7 @@ export function generateQuotationPdf(quotation: ClientFacingQuotation) {
     const heading = (title: string) => {
       ensureSpace(32);
       document
-        .font("Helvetica-Bold")
+        .font(boldFont)
         .fontSize(10)
         .fillColor("#214f66")
         .text(title.toUpperCase(), left, y);
@@ -187,13 +180,13 @@ export function generateQuotationPdf(quotation: ClientFacingQuotation) {
     };
     const row = (label: string, value: string) => {
       if (!value) return;
-      document.font("Helvetica").fontSize(9);
+      document.font(regularFont).fontSize(9);
       const valueHeight = document.heightOfString(value, { width: width - 165 });
       ensureSpace(Math.min(valueHeight + 8, 650));
       const startY = y;
-      document.font("Helvetica").fontSize(9).fillColor("#64748b");
+      document.font(regularFont).fontSize(9).fillColor("#64748b");
       document.text(label, left, startY, { width: 145 });
-      document.font("Helvetica").fontSize(9).fillColor("#0f172a");
+      document.font(regularFont).fontSize(9).fillColor("#0f172a");
       document.text(value, left + 160, startY, { width: width - 165 });
       y = Math.max(startY + 20, document.y + 8);
       document
@@ -205,12 +198,12 @@ export function generateQuotationPdf(quotation: ClientFacingQuotation) {
     };
 
     document
-      .font("Helvetica-Bold")
+      .font(boldFont)
       .fontSize(23)
       .fillColor("#214f66")
       .text(quotation.company.name || "SIGNATIVE", left, y);
     document
-      .font("Helvetica")
+      .font(regularFont)
       .fontSize(8)
       .fillColor("#64748b")
       .text(
@@ -222,12 +215,12 @@ export function generateQuotationPdf(quotation: ClientFacingQuotation) {
         { width },
       );
     document
-      .font("Helvetica-Bold")
+      .font(boldFont)
       .fontSize(16)
       .fillColor("#0f172a")
       .text("QUOTATION", 365, y + 1, { width: 182, align: "right" });
     document
-      .font("Helvetica")
+      .font(regularFont)
       .fontSize(8)
       .fillColor("#475569")
       .text(
@@ -264,7 +257,7 @@ export function generateQuotationPdf(quotation: ClientFacingQuotation) {
     if (imageMatch) {
       const image = Buffer.from(imageMatch[2], "base64");
       ensureSpace(150);
-      document.font("Helvetica-Bold").fontSize(9).fillColor("#64748b").text("Product image", left, y);
+      document.font(boldFont).fontSize(9).fillColor("#64748b").text("Product image", left, y);
       y += 15;
       try {
         document.image(image, left, y, { fit: [width, 135], align: "center", valign: "center" });
@@ -291,7 +284,7 @@ export function generateQuotationPdf(quotation: ClientFacingQuotation) {
     const columns = [left, left + 245, left + 330, right];
     document.rect(left, y, width, 22).fill("#edf3f5");
     document
-      .font("Helvetica-Bold")
+      .font(boldFont)
       .fontSize(8)
       .fillColor("#214f66")
       .text("Description", columns[0] + 8, y + 7);
@@ -311,7 +304,7 @@ export function generateQuotationPdf(quotation: ClientFacingQuotation) {
       ),
     );
     const unitPrice = total.div(quantity);
-    document.font("Helvetica").fontSize(9).fillColor("#0f172a");
+    document.font(regularFont).fontSize(9).fillColor("#0f172a");
     document.text(quotation.product.name, columns[0] + 8, y + 8, { width: 225 });
     document.text(quantity.toLocaleString("en-IN"), columns[1], y + 8, {
       width: 65,
@@ -339,7 +332,7 @@ export function generateQuotationPdf(quotation: ClientFacingQuotation) {
       .strokeColor("#cbd5e1")
       .stroke();
     y += 9;
-    document.font("Helvetica-Bold").fontSize(11).fillColor("#0f172a");
+    document.font(boldFont).fontSize(11).fillColor("#0f172a");
     document.text("Total quotation amount", left, y + 3);
     document.text(money(grandTotal), left, y + 3, {
       width,
@@ -362,12 +355,12 @@ export function generateQuotationPdf(quotation: ClientFacingQuotation) {
     ensureSpace(55);
     if (quotation.company.authorizedSignatory) {
       document
-        .font("Helvetica-Bold")
+        .font(boldFont)
         .fontSize(9)
         .fillColor("#0f172a")
         .text(quotation.company.authorizedSignatory, left, y + 14);
       document
-        .font("Helvetica")
+        .font(regularFont)
         .fontSize(8)
         .fillColor("#64748b")
         .text("Authorized signatory", left, y + 28);
@@ -377,7 +370,7 @@ export function generateQuotationPdf(quotation: ClientFacingQuotation) {
     for (let index = 0; index < pages.count; index += 1) {
       document.switchToPage(index);
       document
-        .font("Helvetica")
+        .font(regularFont)
         .fontSize(7)
         .fillColor("#94a3b8")
         .text(

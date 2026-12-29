@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowLeft, ArrowRight, UserPlus } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { Feedback } from "@/components/employee-manager";
@@ -105,7 +106,24 @@ export function QuotationForm({
 }: {
   role?: "ADMIN" | "EMPLOYEE";
 }) {
-  const [form, setForm] = useState(initialForm);
+  const [form, setForm] = useState<DraftForm>(() => {
+    if (typeof window === "undefined") return initialForm;
+    try {
+      const saved = localStorage.getItem(draftStorageKey);
+      if (!saved) return initialForm;
+      const value = JSON.parse(saved) as Partial<DraftForm>;
+      return {
+        ...initialForm,
+        ...value,
+        ...(value.productLength || value.productBreadth
+          ? {}
+          : dimensionsFromText(value.productDimensions ?? "")),
+      };
+    } catch (reason) {
+      console.error("Saved quotation form could not be restored:", reason);
+      return initialForm;
+    }
+  });
   const [step, setStep] = useState(0);
   const [quotationId, setQuotationId] = useState("");
   const [clients, setClients] = useState<ClientOption[]>([]);
@@ -117,21 +135,6 @@ export function QuotationForm({
   const [pending, setPending] = useState(false);
 
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(draftStorageKey);
-      if (saved) {
-        const value = JSON.parse(saved) as Partial<DraftForm>;
-        setForm({
-          ...initialForm,
-          ...value,
-          ...(value.productLength || value.productBreadth
-            ? {}
-            : dimensionsFromText(value.productDimensions ?? "")),
-        });
-      }
-    } catch (reason) {
-      console.error("Saved quotation form could not be restored:", reason);
-    }
     let active = true;
     Promise.all([
       fetch("/api/clients", { cache: "no-store" }),
@@ -437,7 +440,7 @@ export function QuotationForm({
                 className="mt-2 block w-full text-xs text-slate-600 file:mr-3 file:rounded-md file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-slate-700"
               />
               <p className="mt-1 text-[11px] text-slate-500">Optional. Choose a PNG or JPEG image from this computer (maximum 2 MB). It will appear in the downloaded quotation PDF.</p>
-              {form.productImageData && <div className="mt-3 flex items-start gap-3"><img src={form.productImageData} alt="Product preview" className="max-h-40 max-w-56 rounded-md border border-slate-200 object-contain" /><button type="button" onClick={() => update("productImageData", "")} className="text-xs font-semibold text-red-700 hover:underline">Remove image</button></div>}
+              {form.productImageData && <div className="mt-3 flex items-start gap-3"><Image src={form.productImageData} alt="Product preview" width={224} height={160} unoptimized className="max-h-40 max-w-56 rounded-md border border-slate-200 object-contain" /><button type="button" onClick={() => update("productImageData", "")} className="text-xs font-semibold text-red-700 hover:underline">Remove image</button></div>}
             </div>
             <div className="max-w-2xl rounded-lg border border-slate-200 bg-slate-50/70 p-4">
               <div className="grid gap-3 sm:grid-cols-2">
