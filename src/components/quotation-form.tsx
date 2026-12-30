@@ -5,7 +5,10 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { Feedback } from "@/components/employee-manager";
-import { ProductionCostingForm } from "@/components/production-costing-form";
+import {
+  ProductionCostingForm,
+  type AdminCostingResult,
+} from "@/components/production-costing-form";
 import {
   convertDimensionForDisplay,
   DIMENSION_UNIT_OPTIONS,
@@ -42,6 +45,24 @@ type DraftForm = {
   productHeight: string;
   productDimensions: string;
   notes: string;
+};
+type ProductDraftFields = Pick<
+  DraftForm,
+  | "productId"
+  | "productName"
+  | "productDescription"
+  | "productImageData"
+  | "dimensionUnit"
+  | "dimensionType"
+  | "productLength"
+  | "productBreadth"
+  | "productHeight"
+  | "productDimensions"
+>;
+type LineCostSummary = {
+  lineItemId: string;
+  productName: string;
+  result: AdminCostingResult;
 };
 
 const initialForm: DraftForm = {
@@ -97,7 +118,7 @@ function formattedDimensions(form: DraftForm) {
 }
 
 const draftStorageKey = "signative:quotation-draft:v1";
-const steps = ["Client", "Product", "Paper", "Printing", "Lamination", "Treatment", "Corrosion", "Die cutting", "Pasting", "Selling-price uplift slabs"];
+const steps = ["Client", "Product", "Paper", "Printing", "Lamination", "Treatment", "Corrosion", "Die cutting", "Pasting", "Add more products", "Selling-price uplift slabs"];
 const inputClass =
   "mt-1.5 h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm outline-none focus:border-[#527b8d]";
 
@@ -126,6 +147,13 @@ export function QuotationForm({
   });
   const [step, setStep] = useState(0);
   const [quotationId, setQuotationId] = useState("");
+  const [lineItemId, setLineItemId] = useState("");
+  const [productLineIds, setProductLineIds] = useState<string[]>([]);
+  const [lineCostSummaries, setLineCostSummaries] = useState<LineCostSummary[]>([]);
+  const [completedLineIds, setCompletedLineIds] = useState<string[]>([]);
+  const [previousProductFields, setPreviousProductFields] = useState<ProductDraftFields | null>(null);
+  const [addingProductMode, setAddingProductMode] = useState<"same" | "different" | null>(null);
+  const [finishedAddingProducts, setFinishedAddingProducts] = useState(false);
   const [clients, setClients] = useState<ClientOption[]>([]);
   const [products, setProducts] = useState<ProductOption[]>([]);
   const [salesPersons, setSalesPersons] = useState<string[]>([]);
@@ -170,6 +198,11 @@ export function QuotationForm({
           clientId?: string;
           client?: { name?: string; companyName?: string; email?: string; phone?: string; address?: string };
           product?: { productId?: string; name?: string; description?: string; dimensions?: string; imageData?: string };
+          lineItems?: Array<{
+            _id: string;
+            product?: { productId?: string; name?: string; description?: string; dimensions?: string; imageData?: string };
+            costed?: boolean;
+          }>;
           notes?: string;
           salesPersonName?: string;
         };
@@ -192,7 +225,40 @@ export function QuotationForm({
           notes: quotation.notes ?? "",
         }));
         const editDetails = new URLSearchParams(window.location.search).get("editDetails") === "1";
-        setStep(editDetails ? 0 : 2);
+        const lines = quotation.lineItems ?? [];
+        const currentLine = editDetails
+          ? lines[0]
+          : lines.find((line) => !line.costed) ?? lines[lines.length - 1];
+        setProductLineIds(lines.map((line) => line._id));
+        if (currentLine) {
+          setLineItemId(currentLine._id);
+          setCompletedLineIds(lines.filter((line) => line.costed).map((line) => line._id));
+          const currentProductFields = {
+            productId: currentLine.product?.productId ?? "",
+            productName: currentLine.product?.name ?? "",
+            productDescription: currentLine.product?.description ?? "",
+            productImageData: currentLine.product?.imageData ?? "",
+            productDimensions: currentLine.product?.dimensions ?? "",
+            dimensionUnit: "INCHES" as DimensionUnit,
+            dimensionType: "2D" as const,
+            productLength: "",
+            productBreadth: "",
+            productHeight: "",
+            ...dimensionsFromText(currentLine.product?.dimensions ?? ""),
+          };
+          setPreviousProductFields(currentProductFields);
+          setForm((current) => ({
+            ...current,
+            ...currentProductFields,
+          }));
+        }
+        setStep(
+          editDetails
+            ? 0
+            : lines.length > 0 && lines.every((line) => line.costed)
+              ? 9
+              : 2,
+        );
       })
       .catch((reason: Error) => {
         if (active) setError(reason.message);
@@ -271,6 +337,9 @@ export function QuotationForm({
       });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error ?? "Quotation details could not be updated.");
+      if (body.quotation.lineItemId) setLineItemId(body.quotation.lineItemId);
+      setProductLineIds(body.quotation.lineItemIds ?? []);
+      setCompletedLineIds([]);
       setSuccess("Quotation details saved. Continue with production costing and pricing.");
       setStep(2);
     } catch (reason) {
@@ -308,6 +377,9 @@ export function QuotationForm({
       }
       localStorage.removeItem(draftStorageKey);
       setQuotationId(body.quotation._id);
+      setLineItemId(body.quotation.lineItemId ?? "");
+      setProductLineIds(body.quotation.lineItemId ? [body.quotation.lineItemId] : []);
+      setCompletedLineIds([]);
       setSuccess(`Draft ${body.quotation.quotationNumber} created. Complete the production specifications below.`);
       setStep(2);
     } catch (reason) {
@@ -316,6 +388,92 @@ export function QuotationForm({
       setPending(false);
     }
   }
+
+  async function addProductLine() {
+    setError("");
+    setSuccess("");
+    setPending(true);
+    try {
+      const response = await fetch(`/api/quotations/${quotationId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          addProductLine: {
+            ...(form.productId ? { productId: form.productId } : {}),
+            ...(!form.productId ? { productName: form.productName } : {}),
+            productDescription: form.productDescription,
+            productImageData: form.productImageData || undefined,
+            productDimensions: formattedDimensions(form),
+            ...(addingProductMode === "same"
+              ? lineItemId
+                ? { copyFromLineId: lineItemId }
+                : { copyPrevious: true }
+              : {}),
+          },
+        }),
+      });
+      const body = await response.json();
+      if (!response.ok) {
+        throw new Error(body.error ?? "The product could not be added to this quotation.");
+      }
+      setLineItemId(body.quotation.lineItemId);
+      setProductLineIds((current) =>
+        current.includes(body.quotation.lineItemId)
+          ? current
+          : [...current, body.quotation.lineItemId],
+      );
+      setAddingProductMode(null);
+      setFinishedAddingProducts(false);
+      setStep(2);
+      setSuccess("Product added. Complete its production costing.");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "The product could not be added to this quotation.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function continueWithProductLine(nextLineId: string) {
+    setPending(true);
+    setError("");
+    try {
+      const response = await fetch(`/api/quotations/${quotationId}`, {
+        cache: "no-store",
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error ?? "Quotation products could not be loaded.");
+      const line = body.quotation.lineItems?.find(
+        (item: { _id: string }) => item._id === nextLineId,
+      );
+      if (!line?.product) throw new Error("The next product in this quotation could not be loaded.");
+      const dimensionParts = dimensionsFromText(line.product.dimensions ?? "");
+      const productFields: ProductDraftFields = {
+        productId: line.product.productId ?? "",
+        productName: line.product.name ?? "",
+        productDescription: line.product.description ?? "",
+        productImageData: line.product.imageData ?? "",
+        dimensionUnit: dimensionParts.dimensionUnit ?? "INCHES",
+        dimensionType: dimensionParts.dimensionType ?? "2D",
+        productLength: dimensionParts.productLength ?? "",
+        productBreadth: dimensionParts.productBreadth ?? "",
+        productHeight: dimensionParts.productHeight ?? "",
+        productDimensions: line.product.dimensions ?? "",
+      };
+      setForm((current) => ({ ...current, ...productFields }));
+      setPreviousProductFields(productFields);
+      setLineItemId(nextLineId);
+      setStep(2);
+      setSuccess("Continue with the next product in this quotation.");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Quotation products could not be loaded.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  const pendingExistingProduct = productLineIds.some(
+    (id) => id !== lineItemId && !completedLineIds.includes(id),
+  );
 
   return (
     <section className="mx-auto max-w-4xl space-y-5">
@@ -328,14 +486,18 @@ export function QuotationForm({
       </header>
       <Feedback error={error} success={success} />
 
-      <nav className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-10" aria-label="Quotation creation progress">
+      <nav className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-11" aria-label="Quotation creation progress">
         {steps.map((label, index) => {
           const completed = index < step;
           return (
             <button
               key={label}
               type="button"
-              disabled={index >= 2 && !quotationId}
+              disabled={
+                (index >= 2 && !quotationId) ||
+                (index === 9 && !completedLineIds.includes(lineItemId || "legacy")) ||
+                (index === 10 && !finishedAddingProducts)
+              }
               onClick={() => setStep(index)}
               aria-current={step === index ? "step" : undefined}
               className={`rounded-md border px-3 py-3 text-left ${step === index ? "border-amber-500 bg-amber-100 text-amber-950" : completed ? "border-emerald-600 bg-emerald-600 text-white" : "border-red-300 bg-red-50 text-red-700"} disabled:cursor-not-allowed disabled:opacity-60`}
@@ -391,8 +553,14 @@ export function QuotationForm({
         {step === 1 && (
           <section className="space-y-4">
             <div>
-              <h2 className="text-sm font-semibold text-slate-900">Select product</h2>
-              <p className="mt-1 text-xs text-slate-500">Choose a catalog item or describe a custom product.</p>
+              <h2 className="text-sm font-semibold text-slate-900">{addingProductMode ? "Add another product" : "Select product"}</h2>
+              <p className="mt-1 text-xs text-slate-500">
+                {addingProductMode === "same"
+                  ? "Previous product details are copied. Edit any field for this variation."
+                  : addingProductMode === "different"
+                    ? "Enter the new product details. Production costing will start blank."
+                    : "Choose a catalog item or describe a custom product."}
+              </p>
             </div>
             <label className="block max-w-xl text-xs font-medium text-slate-600">
               Catalog product
@@ -494,15 +662,137 @@ export function QuotationForm({
           </section>
         )}
 
+        {step === 9 && (
+          <section className="space-y-4">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900">Add another product?</h2>
+              <p className="mt-1 text-xs text-slate-500">
+                {pendingExistingProduct
+                  ? "Finish costing the remaining product already in this quotation before adding another."
+                  : `${completedLineIds.length} product${completedLineIds.length === 1 ? "" : "s"} ready. Copy the last product’s details, start a different product, or continue to the shared quotation uplift.`}
+              </p>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <button
+                type="button"
+                disabled={pending || pendingExistingProduct}
+                onClick={() => {
+                  if (previousProductFields) {
+                    setForm((current) => ({
+                      ...current,
+                      ...previousProductFields,
+                    }));
+                  }
+                  setAddingProductMode("same");
+                  setFinishedAddingProducts(false);
+                  setStep(1);
+                }}
+                className="rounded-md border border-slate-300 p-4 text-left hover:border-[#527b8d] hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <span className="block text-xs font-semibold text-slate-900">Same product</span>
+                <span className="mt-1 block text-[11px] leading-5 text-slate-500">Copy the last product and production settings, then edit the variation.</span>
+              </button>
+              <button
+                type="button"
+                disabled={pending || pendingExistingProduct}
+                onClick={() => {
+                  setForm((current) => ({
+                    ...current,
+                    productId: "",
+                    productName: "",
+                    productDescription: "",
+                    productImageData: "",
+                    productLength: "",
+                    productBreadth: "",
+                    productHeight: "",
+                    productDimensions: "",
+                    dimensionType: "2D",
+                  }));
+                  setAddingProductMode("different");
+                  setFinishedAddingProducts(false);
+                  setStep(1);
+                }}
+                className="rounded-md border border-slate-300 p-4 text-left hover:border-[#527b8d] hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <span className="block text-xs font-semibold text-slate-900">Different product</span>
+                <span className="mt-1 block text-[11px] leading-5 text-slate-500">Start with blank product details and production settings.</span>
+              </button>
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() => {
+                  const nextLineId = productLineIds.find(
+                    (id) => id !== lineItemId && !completedLineIds.includes(id),
+                  );
+                  if (nextLineId) {
+                    void continueWithProductLine(nextLineId);
+                    return;
+                  }
+                  setFinishedAddingProducts(true);
+                  setStep(10);
+                }}
+                className="rounded-md border border-[#214f66] bg-[#214f66] p-4 text-left text-white hover:bg-[#193f50] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <span className="block text-xs font-semibold">{pendingExistingProduct ? "Continue with next product" : "No more products"}</span>
+                <span className="mt-1 block text-[11px] leading-5 text-white/80">{pendingExistingProduct ? "Complete its production costing before adding more." : "Choose the shared uplift for the complete quotation."}</span>
+              </button>
+            </div>
+          </section>
+        )}
+
         {quotationId && (
-          <div hidden={step < 2}>
+          <div hidden={step < 2 || step === 9}>
             <ProductionCostingForm
               role={role}
               initialQuotationId={quotationId}
+              initialLineItemId={lineItemId}
+              currentProductLabel={form.productName}
+              currentProductIndex={Math.max(1, productLineIds.indexOf(lineItemId) + 1)}
+              adminLineCostSummaries={lineCostSummaries.map(({ productName, result }) => ({
+                label: productName,
+                result,
+              }))}
               initialDimensionUnit={form.dimensionUnit}
               embedded
-              controlledStep={Math.max(0, step - 2)}
+              finalizationOnly={step === 10}
+              controlledStep={step === 10 ? 7 : Math.max(0, step - 2)}
               onStepChange={(costingStep) => setStep(costingStep + 2)}
+              onLineCosted={(result) => {
+                if (role === "ADMIN" && result) {
+                  const summaryId = lineItemId || "legacy";
+                  setLineCostSummaries((current) => {
+                    const existingIndex = current.findIndex(
+                      (summary) => summary.lineItemId === summaryId,
+                    );
+                    const nextSummary = {
+                      lineItemId: summaryId,
+                      productName: form.productName || "Product",
+                      result,
+                    };
+                    if (existingIndex < 0) return [...current, nextSummary];
+                    return current.map((summary, index) =>
+                      index === existingIndex ? nextSummary : summary,
+                    );
+                  });
+                }
+                setPreviousProductFields({
+                  productId: form.productId,
+                  productName: form.productName,
+                  productDescription: form.productDescription,
+                  productImageData: form.productImageData,
+                  dimensionUnit: form.dimensionUnit,
+                  dimensionType: form.dimensionType,
+                  productLength: form.productLength,
+                  productBreadth: form.productBreadth,
+                  productHeight: form.productHeight,
+                  productDimensions: form.productDimensions,
+                });
+                const completedId = lineItemId || "legacy";
+                setCompletedLineIds((current) =>
+                  current.includes(completedId) ? current : [...current, completedId],
+                );
+                setStep(9);
+              }}
             />
           </div>
         )}
@@ -549,7 +839,9 @@ export function QuotationForm({
                 }
               }
               setError("");
-              if (step === 1 && quotationId) {
+              if (step === 1 && addingProductMode) {
+                void addProductLine();
+              } else if (step === 1 && quotationId) {
                 void updateExistingDraft();
               } else if (step === 1) {
                 void createDraft();

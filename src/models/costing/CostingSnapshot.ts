@@ -14,6 +14,10 @@ const costingSnapshotSchema = new Schema(
       required: true,
       immutable: true,
     },
+    lineItem: {
+      type: Schema.Types.ObjectId,
+      immutable: true,
+    },
     employee: {
       type: Schema.Types.ObjectId,
       ref: "User",

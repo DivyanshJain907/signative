@@ -284,7 +284,10 @@ const validateCostingSpecifications = (
 };
 
 export const costingInputSchema = costingSpecificationsBaseSchema
-  .extend({ quotationId: z.string().min(1) })
+  .extend({
+    quotationId: z.string().min(1),
+    lineItemId: z.string().min(1).optional(),
+  })
   .superRefine(validateCostingSpecifications);
 
 export const costingPreviewInputSchema = costingSpecificationsBaseSchema

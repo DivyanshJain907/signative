@@ -32,6 +32,71 @@ export async function GET(_request: Request, { params }: RouteContext) {
     const creator = await User.findById(quotation.createdBy)
       .select("name")
       .lean();
+    const lineItems = quotation.lineItems ?? [];
+    const lineCostSnapshots =
+      actor.role === "ADMIN" && lineItems.length > 0
+        ? await CostingSnapshotModel.find({
+            _id: {
+              $in: lineItems
+                .map((lineItem) => lineItem.costingSnapshot)
+                .filter(Boolean),
+            },
+          }).lean()
+        : [];
+    const lineCostsById = new Map(
+      lineCostSnapshots.map((snapshot) => [snapshot._id.toString(), snapshot]),
+    );
+    const linePricingConfigurationIds = lineCostSnapshots
+      .map((snapshot) => snapshot.pricingConfiguration)
+      .filter(Boolean);
+    const linePricingConfigurations = linePricingConfigurationIds.length
+      ? await PricingConfigurationModel.find({
+          _id: { $in: linePricingConfigurationIds },
+        })
+          .select("configuration")
+          .lean()
+      : [];
+    const linePricingById = new Map(
+      linePricingConfigurations.map((pricingConfiguration) => [
+        pricingConfiguration._id.toString(),
+        pricingConfiguration.configuration,
+      ]),
+    );
+    const lineCostDetailsById = new Map(
+      lineCostSnapshots.map((snapshot) => {
+        const metrics =
+          snapshot.calculationMetrics &&
+          typeof snapshot.calculationMetrics === "object" &&
+          !Array.isArray(snapshot.calculationMetrics)
+            ? (snapshot.calculationMetrics as Record<string, unknown>)
+            : undefined;
+        const machineId = metrics?.printingMachineId;
+        const pricingConfiguration = snapshot.pricingConfiguration
+          ? linePricingById.get(snapshot.pricingConfiguration.toString()) as
+              | { printing?: { machines?: Array<{ id: string; name: string }> } }
+              | undefined
+          : undefined;
+        const machineName =
+          typeof machineId === "string"
+            ? pricingConfiguration?.printing?.machines?.find(
+                (machine) => machine.id === machineId,
+              )?.name
+            : undefined;
+        return [
+          snapshot._id.toString(),
+          {
+            totalJobCost: snapshot.totalJobCost,
+            totalJobCostExact: snapshot.totalJobCostExact,
+            moduleCosts: snapshot.moduleCosts,
+            pricingVersion: snapshot.pricingVersion,
+            calculationMetrics:
+              metrics && machineName
+                ? { ...metrics, printingMachineName: machineName }
+                : snapshot.calculationMetrics,
+          },
+        ];
+      }),
+    );
     const hasFinalPrice =
       quotation.finalSellingPrice !== undefined &&
       hasAppliedUpliftSlab(quotation.sellingPriceSnapshot);
@@ -43,6 +108,27 @@ export async function GET(_request: Request, { params }: RouteContext) {
       product: quotation.productSnapshot
         ? { ...quotation.productSnapshot, productId: quotation.productSnapshot.productId?.toString() }
         : undefined,
+      lineItems: (quotation.lineItems ?? []).map((lineItem) => {
+        const line: Record<string, unknown> = {
+          _id: lineItem._id.toString(),
+          product: lineItem.productSnapshot
+            ? {
+                ...lineItem.productSnapshot,
+                productId: lineItem.productSnapshot.productId?.toString(),
+              }
+            : undefined,
+          productionSpecifications: lineItem.productionSpecifications,
+          costed: Boolean(lineItem.costingSnapshot),
+        };
+        const snapshot = lineItem.costingSnapshot
+          ? lineCostsById.get(lineItem.costingSnapshot.toString())
+          : undefined;
+        if (actor.role === "ADMIN" && snapshot) {
+          line.costingSnapshot = lineCostDetailsById.get(snapshot._id.toString());
+        }
+        return line;
+      }),
+      items: quotation.items,
       salesPersonName: quotation.salesPersonName,
       productionSpecifications: quotation.productionSpecifications,
       status: quotation.status,
@@ -177,6 +263,83 @@ export async function PATCH(request: Request, { params }: RouteContext) {
     }
 
     const updates = parsed.data;
+    if (updates.addProductLine) {
+      if (!Array.isArray(quotation.lineItems)) {
+        return NextResponse.json(
+          { error: "The quotation schema has not reloaded yet. Restart the application server, then try adding the product again." },
+          { status: 503 },
+        );
+      }
+      const lineInput = updates.addProductLine;
+      if (lineInput.productId && !isValidObjectId(lineInput.productId)) {
+        return NextResponse.json({ error: "Select a valid product." }, { status: 400 });
+      }
+      const product = lineInput.productId
+        ? await Product.findOne({ _id: lineInput.productId, active: true })
+            .select("name description")
+            .lean()
+        : null;
+      if (lineInput.productId && !product) {
+        return NextResponse.json({ error: "Product not found or inactive." }, { status: 404 });
+      }
+      if (!quotation.lineItems.length && quotation.productSnapshot) {
+        quotation.lineItems.push({
+          ...(quotation.product ? { product: quotation.product } : {}),
+          productSnapshot: quotation.productSnapshot,
+          productionSpecifications: quotation.productionSpecifications,
+          costingSnapshot: quotation.costingSnapshot,
+        });
+      }
+      const sourceLine = lineInput.copyFromLineId
+        ? quotation.lineItems.id(lineInput.copyFromLineId)
+        : lineInput.copyPrevious
+          ? quotation.lineItems[quotation.lineItems.length - 1]
+          : undefined;
+      if (lineInput.copyFromLineId && !sourceLine) {
+        return NextResponse.json({ error: "The product to copy could not be found in this quotation." }, { status: 404 });
+      }
+      const productSnapshot = product
+        ? {
+            productId: product._id,
+            name: product.name,
+            description: lineInput.productDescription ?? product.description ?? "",
+            dimensions: lineInput.productDimensions ?? "",
+            ...(lineInput.productImageData !== undefined
+              ? { imageData: lineInput.productImageData }
+              : {}),
+          }
+        : {
+            name: lineInput.productName!,
+            description: lineInput.productDescription ?? "",
+            dimensions: lineInput.productDimensions ?? "",
+            ...(lineInput.productImageData !== undefined
+              ? { imageData: lineInput.productImageData }
+              : {}),
+          };
+      const createdLine = quotation.lineItems.create({
+        ...(product ? { product: product._id } : {}),
+        productSnapshot,
+        ...(sourceLine?.productionSpecifications
+          ? { productionSpecifications: sourceLine.productionSpecifications }
+          : {}),
+      });
+      quotation.lineItems.push(createdLine);
+      quotation.updatedBy = new Types.ObjectId(actor.id);
+      await quotation.save();
+      await writeAuditLog({
+        actorId: actor.id,
+        action: "quotation.product_line_added",
+        entityType: "Quotation",
+        entityId: quotation._id.toString(),
+        details: { quotationNumber: quotation.quotationNumber },
+      });
+      return NextResponse.json({
+        quotation: {
+          _id: quotation._id.toString(),
+          lineItemId: createdLine._id.toString(),
+        },
+      });
+    }
     if (updates.salesPersonName !== undefined) {
       const companySettings = await CompanySettings.findOne({ key: "company" }).select("salesPersons").lean();
       if (!(companySettings?.salesPersons ?? []).includes(updates.salesPersonName)) {
@@ -304,6 +467,14 @@ export async function PATCH(request: Request, { params }: RouteContext) {
       quotation.finalSellingPrice = undefined;
       quotation.grandTotal = 0;
       quotation.set("items", []);
+      for (const lineItem of quotation.lineItems ?? []) {
+        lineItem.costingSnapshot = undefined;
+        lineItem.productionSpecifications = undefined;
+      }
+      if (quotation.lineItems?.[0] && quotation.productSnapshot) {
+        quotation.lineItems[0].product = quotation.product;
+        quotation.lineItems[0].productSnapshot = quotation.productSnapshot;
+      }
     }
     quotation.statusHistory.push({
       status: "DRAFT",
@@ -323,6 +494,8 @@ export async function PATCH(request: Request, { params }: RouteContext) {
         _id: quotation._id.toString(),
         quotationNumber: quotation.quotationNumber,
         status: quotation.status,
+        lineItemId: quotation.lineItems?.[0]?._id.toString(),
+        lineItemIds: (quotation.lineItems ?? []).map((lineItem) => lineItem._id.toString()),
         updatedAt: quotation.updatedAt,
       },
     });

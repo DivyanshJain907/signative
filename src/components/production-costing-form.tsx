@@ -22,7 +22,7 @@ type SavedProductionSpecifications = {
     numberOfSheets?: number;
     totalBoxes?: number;
     boxesPerSheet?: number;
-    paperType?: PaperType;
+    paperType?: PaperType | "";
   };
   printing?: { side?: "NONE" | "SINGLE_SIDE" | "BOTH_SIDES" };
   laminations?: string[];
@@ -56,10 +56,11 @@ type SavedProductionSpecifications = {
   }>;
 };
 type UpliftOption = { id: string; name: string; percentage?: number };
-type AdminCostingResult = {
+export type AdminCostingResult = {
   moduleCosts: Record<string, string>;
   totalJobCost: string;
   pricingVersion: number;
+  details: Record<string, string>;
   metrics?: {
     printingMachineId?: string | null;
     chargeablePrintingSheets?: number;
@@ -98,7 +99,7 @@ type PaperForm = {
   gsm: string;
   sheets: string;
   totalBoxes: string;
-  paperType: PaperType;
+  paperType: PaperType | "";
 };
 type PvcEntry = {
   material: "PVC_150_MICRON" | "PVC_250_MICRON" | "PET_250_MICRON" | "PET_300_MICRON";
@@ -148,27 +149,42 @@ const initialPaper: PaperForm = {
   gsm: "",
   sheets: "",
   totalBoxes: "",
-  paperType: "SBS",
+  paperType: "",
 };
 
 export function ProductionCostingForm({
   role = "EMPLOYEE",
   initialQuotationId = "",
+  initialLineItemId = "",
+  currentProductLabel,
+  currentProductIndex,
+  adminLineCostSummaries,
   initialDimensionUnit = "INCHES",
   embedded = false,
   calculatorMode = false,
   showQuotationReference = false,
+  finalizationOnly = false,
   controlledStep,
   onStepChange,
+  onLineCosted,
 }: {
   role?: "ADMIN" | "EMPLOYEE";
   initialQuotationId?: string;
+  initialLineItemId?: string;
+  currentProductLabel?: string;
+  currentProductIndex?: number;
+  adminLineCostSummaries?: Array<{
+    label: string;
+    result: AdminCostingResult;
+  }>;
   initialDimensionUnit?: DimensionUnit;
   embedded?: boolean;
   calculatorMode?: boolean;
   showQuotationReference?: boolean;
+  finalizationOnly?: boolean;
   controlledStep?: number;
   onStepChange?: (step: number) => void;
+  onLineCosted?: (result?: AdminCostingResult) => void;
 }) {
   const [internalStep, setInternalStep] = useState(0);
   const step = controlledStep ?? internalStep;
@@ -179,12 +195,18 @@ export function ProductionCostingForm({
   const [options, setOptions] = useState<Options | null>(null);
   const [quotations, setQuotations] = useState<QuotationOption[]>([]);
   const [quotationId, setQuotationId] = useState(initialQuotationId);
+  const [loadedLineItemId, setLoadedLineItemId] = useState("");
   const [dimensionUnit, setDimensionUnit] = useState<DimensionUnit>(initialDimensionUnit);
   const previousInitialDimensionUnit = useRef(initialDimensionUnit);
-  const [paper, setPaper] = useState(initialPaper);
+  const [paper, setPaper] = useState<PaperForm>(() => ({
+    ...initialPaper,
+    paperType: calculatorMode ? "SBS" : "",
+  }));
   const [calculatorPaperRates, setCalculatorPaperRates] = useState(emptyCalculatorPaperRates);
   const [calculatorRatesSaving, setCalculatorRatesSaving] = useState(false);
-  const [side, setSide] = useState<"NONE" | "SINGLE_SIDE" | "BOTH_SIDES">("SINGLE_SIDE");
+  const [side, setSide] = useState<"NONE" | "SINGLE_SIDE" | "BOTH_SIDES">(
+    calculatorMode ? "SINGLE_SIDE" : "NONE",
+  );
   const [printingMachineOverride, setPrintingMachineOverride] = useState("");
   const [laminations, setLaminations] = useState<string[]>([]);
   const [laminationDoubleSide, setLaminationDoubleSide] = useState(false);
@@ -214,7 +236,9 @@ export function ProductionCostingForm({
   const [canSelectUplift, setCanSelectUplift] = useState(false);
   const [finalizedStatus, setFinalizedStatus] = useState("");
   const [finalSellingPrice, setFinalSellingPrice] = useState("");
-  const paperRatePerKg = calculatorPaperRates[paper.paperType];
+  const paperRatePerKg = paper.paperType
+    ? calculatorPaperRates[paper.paperType]
+    : "";
   const paperLengthInches = isPositiveNumber(paper.length)
     ? Number(convertDimensionForDisplay(paper.length, dimensionUnit, "INCHES"))
     : undefined;
@@ -229,7 +253,10 @@ export function ProductionCostingForm({
           options?.printingMachines ?? [],
         )
       : undefined;
-  const visibleSteps = calculatorMode ? productionSteps : steps;
+  const visibleSteps = calculatorMode || (embedded && !finalizationOnly)
+    ? productionSteps
+    : steps;
+  const formLoading = loading || loadedLineItemId !== initialLineItemId;
 
   useEffect(() => {
     const previousUnit = previousInitialDimensionUnit.current;
@@ -343,16 +370,27 @@ export function ProductionCostingForm({
         if (!response.ok) {
           throw new Error(body.error ?? "Draft production specifications could not be loaded.");
         }
-        return body.quotation?.productionSpecifications as
-          | SavedProductionSpecifications
-          | undefined;
+        const line = initialLineItemId
+          ? body.quotation?.lineItems?.find(
+              (item: { _id: string }) => item._id === initialLineItemId,
+            )
+          : undefined;
+        return (initialLineItemId
+          ? line?.productionSpecifications
+          : body.quotation?.productionSpecifications) as
+            | SavedProductionSpecifications
+            | undefined;
       })
       .then((specifications) => {
         if (!active) return;
+        setLoadedLineItemId(initialLineItemId);
         if (!specifications) {
           setDimensionUnit(previousInitialDimensionUnit.current);
-          setPaper(initialPaper);
-          setSide("SINGLE_SIDE");
+          setPaper({
+            ...initialPaper,
+            paperType: calculatorMode ? "SBS" : "",
+          });
+          setSide(calculatorMode ? "SINGLE_SIDE" : "NONE");
           setLaminations([]);
           setLaminationDoubleSide(false);
           setHotFoiling({ required: false, patches: [{ length: "", breadth: "" }], blockRequired: false, blockType: "" });
@@ -381,7 +419,7 @@ export function ProductionCostingForm({
             gsm: savedPaper.gsm === undefined ? "" : String(savedPaper.gsm),
             sheets: savedPaper.numberOfSheets === undefined ? "" : String(savedPaper.numberOfSheets),
             totalBoxes: totalBoxes === undefined ? "" : String(totalBoxes),
-            paperType: savedPaper.paperType ?? "SBS",
+            paperType: savedPaper.paperType ?? (calculatorMode ? "SBS" : ""),
           });
         }
         setSide(specifications.printing?.side ?? "SINGLE_SIDE");
@@ -442,14 +480,15 @@ export function ProductionCostingForm({
         if (active) setError(reason.message);
       });
     return () => { active = false; };
-  }, [quotationId]);
+  }, [quotationId, initialLineItemId, calculatorMode]);
 
   const missingFields: string[] = [];
   if (!calculatorMode && !quotationId) missingFields.push("draft quotation");
   if (!isPositiveNumber(paper.length)) missingFields.push("paper length");
   if (!isPositiveNumber(paper.breadth)) missingFields.push("paper breadth");
   if (!isPositiveNumber(paper.gsm)) missingFields.push("GSM");
-  if (calculatorMode && !isNonNegativeNumber(paperRatePerKg)) {
+  if (!paper.paperType) missingFields.push("paper type");
+  if (calculatorMode && paper.paperType && !isNonNegativeNumber(paperRatePerKg)) {
     missingFields.push("paper rate per kg");
   }
   if (!isPositiveInteger(paper.sheets)) missingFields.push("number of sheets");
@@ -515,7 +554,7 @@ export function ProductionCostingForm({
 
   const missingByStep = [
     missingFields.filter((field) =>
-      ["draft quotation", "paper length", "paper breadth", "GSM", "paper rate per kg", "number of sheets", "total boxes"].includes(field),
+      ["draft quotation", "paper length", "paper breadth", "GSM", "paper type", "paper rate per kg", "number of sheets", "total boxes"].includes(field),
     ),
     [],
     [],
@@ -531,7 +570,9 @@ export function ProductionCostingForm({
   if (calculatorMode) {
     missingByStep[productionSteps.length - 1] = missingFields;
   }
-  const currentStepMissing = missingByStep[step] ?? missingFields;
+  const currentStepMissing = finalizationOnly
+    ? []
+    : missingByStep[step] ?? missingFields;
 
   function changeDimensionUnit(nextUnit: DimensionUnit) {
     if (nextUnit === dimensionUnit) return;
@@ -624,15 +665,59 @@ export function ProductionCostingForm({
     }
   }
 
+  async function finalizeSavedQuotation() {
+    const currentQuote = quotations.find((quote) => quote._id === quotationId);
+    const quoteToFinalize = savedQuote ?? currentQuote ?? {
+      _id: quotationId,
+      quotationNumber: "",
+      status: "DRAFT",
+    };
+    if (!quoteToFinalize._id) {
+      throw new Error("Select a draft quotation before finalizing.");
+    }
+    setSavedQuote(quoteToFinalize);
+    const response = await fetch(`/api/quotations/${quoteToFinalize._id}/finalize`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(selectedUpliftId ? { upliftSlabId: selectedUpliftId } : {}),
+    });
+    const body = await response.json();
+    if (!response.ok) {
+      throw new Error(body.error ?? "Selling price could not be applied.");
+    }
+    setFinalizedStatus(body.quotation.status);
+    setFinalSellingPrice(body.quotation.finalSellingPrice ?? "");
+    setSuccess(
+      body.quotation.status === "PENDING_APPROVAL"
+        ? "Costing saved and quotation submitted for administrator approval."
+        : "Costing saved and quotation approved.",
+    );
+  }
+
   async function submit() {
     setError("");
     setSuccess("");
     setPending(true);
-    setAdminCostingResult(null);
+    if (!finalizationOnly) setAdminCostingResult(null);
     setFinalizedStatus("");
     setFinalSellingPrice("");
+    if (finalizationOnly) {
+      try {
+        await finalizeSavedQuotation();
+      } catch (reason) {
+        setError(reason instanceof Error ? reason.message : "Selling price could not be applied.");
+      } finally {
+        setPending(false);
+      }
+      return;
+    }
     const payload = {
-      ...(!calculatorMode ? { quotationId } : {}),
+      ...(!calculatorMode
+        ? {
+            quotationId,
+            ...(initialLineItemId ? { lineItemId: initialLineItemId } : {}),
+          }
+        : {}),
       dimensionUnit,
       paper: {
         ...(paper.presetId ? { presetId: paper.presetId } : {}),
@@ -721,10 +806,17 @@ export function ProductionCostingForm({
         throw new Error([`${body.error ?? (calculatorMode ? "Price could not be calculated." : "Costing could not be saved.")}${version}`, details].filter(Boolean).join(" "));
       }
       if (calculatorMode) {
+        const details = Object.fromEntries(
+          Object.keys(body.moduleCosts).map((name) => [
+            name,
+            costingDetail(name, body.metrics),
+          ]),
+        );
         setAdminCostingResult({
           moduleCosts: body.moduleCosts,
           totalJobCost: body.totalJobCost,
           pricingVersion: body.pricingVersion,
+          details,
           metrics: body.metrics,
         });
         setSuccess("Price calculated. This result has not been saved.");
@@ -737,28 +829,29 @@ export function ProductionCostingForm({
         status: "DRAFT",
       };
       setSavedQuote(quoteToFinalize);
+      let lineCostingResult: AdminCostingResult | undefined;
       if (role === "ADMIN" && body.moduleCosts && body.totalJobCost !== undefined) {
-        setAdminCostingResult({
+        const details = Object.fromEntries(
+          Object.keys(body.moduleCosts).map((name) => [
+            name,
+            costingDetail(name, body.metrics),
+          ]),
+        );
+        lineCostingResult = {
           moduleCosts: body.moduleCosts,
           totalJobCost: body.totalJobCost,
           pricingVersion: body.pricingVersion,
+          details,
           metrics: body.metrics,
-        });
+        };
+        setAdminCostingResult(lineCostingResult);
       }
-      const finalResponse = await fetch(`/api/quotations/${quoteToFinalize._id}/finalize`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(selectedUpliftId ? { upliftSlabId: selectedUpliftId } : {}),
-      });
-      const finalBody = await finalResponse.json();
-      if (!finalResponse.ok) throw new Error(finalBody.error ?? "Selling price could not be applied.");
-      setFinalizedStatus(finalBody.quotation.status);
-      setFinalSellingPrice(finalBody.quotation.finalSellingPrice ?? "");
-      setSuccess(
-        finalBody.quotation.status === "PENDING_APPROVAL"
-          ? "Costing saved and quotation submitted for administrator approval."
-          : "Costing saved and quotation approved.",
-      );
+      if (embedded && onLineCosted) {
+        setSuccess("Production costing saved for this product.");
+        onLineCosted(lineCostingResult);
+        return;
+      }
+      await finalizeSavedQuotation();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Costing could not be saved.");
     } finally {
@@ -766,7 +859,10 @@ export function ProductionCostingForm({
     }
   }
 
-  function costingDetail(name: string) {
+  function costingDetail(
+    name: string,
+    metrics: AdminCostingResult["metrics"] = adminCostingResult?.metrics,
+  ) {
     const unit = dimensionUnitShortLabel(dimensionUnit);
     const paperTypeLabel = paperTypes.find((item) => item.value === paper.paperType)?.label ?? paper.paperType;
     const laminationLabels: Record<string, string> = {
@@ -798,14 +894,14 @@ export function ProductionCostingForm({
         return `${paper.length} × ${paper.breadth} ${unit} · ${paper.gsm} GSM · ${paperTypeLabel} · ${paper.sheets} sheets`;
       case "printing": {
         if (side === "NONE") return "Not required";
-        const machineId = adminCostingResult?.metrics?.printingMachineId;
+        const machineId = metrics?.printingMachineId;
         const machineName = options?.printingMachines.find(
           (machine) => machine.id === machineId,
         )?.name ?? machineId;
         return [
           side === "SINGLE_SIDE" ? "Single side" : "Both sides",
           machineName ? `Machine ${machineName}` : "",
-          adminCostingResult?.metrics?.chargeablePrintingSheets ? `${adminCostingResult.metrics.chargeablePrintingSheets} chargeable sheets` : "",
+          metrics?.chargeablePrintingSheets ? `${metrics.chargeablePrintingSheets} chargeable sheets` : "",
         ].filter(Boolean).join(" · ");
       }
       case "lamination":
@@ -825,8 +921,8 @@ export function ProductionCostingForm({
       case "dieCutting":
         return [
           complexity === "LESS_TECHNICAL" ? "Easy" : complexity === "TECHNICAL" ? "Medium" : "Hard",
-          adminCostingResult?.metrics?.dieCuttingImpressions ? `${adminCostingResult.metrics.dieCuttingImpressions} impressions` : "",
-          adminCostingResult?.metrics?.chargeableDieCuttingImpressions ? `${adminCostingResult.metrics.chargeableDieCuttingImpressions} chargeable` : "",
+          metrics?.dieCuttingImpressions ? `${metrics.dieCuttingImpressions} impressions` : "",
+          metrics?.chargeableDieCuttingImpressions ? `${metrics.chargeableDieCuttingImpressions} chargeable` : "",
         ].filter(Boolean).join(" · ");
       case "embossing":
         return embossBlockRequired ? "Emboss block required" : "No emboss block";
@@ -849,8 +945,28 @@ export function ProductionCostingForm({
     }
   }
 
+  const costSummaries = adminLineCostSummaries ?? (
+    adminCostingResult
+      ? [{ label: currentProductLabel || "Product", result: adminCostingResult }]
+      : []
+  );
+  const showCostSummaries =
+    role === "ADMIN" &&
+    costSummaries.length > 0 &&
+    (!embedded || finalizationOnly || Boolean(finalizedStatus));
+
   return (
     <section className="mx-auto max-w-5xl space-y-5">
+      {embedded && !finalizationOnly && (
+        <div className="rounded-md border border-[#d7e4e9] bg-[#f4f8fa] px-4 py-3">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+            Product {currentProductIndex ?? 1}
+          </p>
+          <p className="mt-0.5 text-sm font-semibold text-slate-900">
+            {currentProductLabel || "Product"}
+          </p>
+        </div>
+      )}
       {!embedded && !finalizedStatus && (
         <header className={calculatorMode ? "flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between" : ""}>
           <div className="min-w-0 flex-1">
@@ -912,61 +1028,75 @@ export function ProductionCostingForm({
         </header>
       )}
       <Feedback error={error} success={success} />
-      {role === "ADMIN" && adminCostingResult && (
+      {showCostSummaries && (
         <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm" aria-live="polite">
           <header className="flex flex-wrap items-center justify-between gap-3 bg-[#214f66] px-5 py-4 text-white sm:px-6">
             <div>
               <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-white/70">Cost summary</p>
               <h2 className="mt-1 text-base font-semibold">Detailed costing</h2>
             </div>
-            <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-[11px] font-semibold">Pricing v{adminCostingResult.pricingVersion}</span>
+            <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-[11px] font-semibold">
+              {costSummaries.length} product{costSummaries.length === 1 ? "" : "s"}
+            </span>
           </header>
-          <div className="p-3 sm:p-5">
-            <div className="overflow-x-auto rounded-lg border border-slate-200">
-              <table className="w-full min-w-[620px] border-collapse text-left text-xs">
-              <thead className="bg-slate-50 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">
-                <tr>
-                  <th scope="col" className="px-4 py-3.5">Process</th>
-                  <th scope="col" className="px-4 py-3.5">Details</th>
-                  <th scope="col" className="px-4 py-3.5 text-right">Amount</th>
-                </tr>
-              </thead>
-              <tbody>
-                {Object.entries(adminCostingResult.moduleCosts).map(([name, amount], index) => {
-                  const zeroAmount = Number(amount) === 0;
-                  const labels: Record<string, string> = {
-                    paper: "Paper",
-                    printing: "Printing",
-                    lamination: "Lamination",
-                    treatment: "Treatment",
-                    corrosion: "Corrosion",
-                    dieMaking: "Die making",
-                    dieCutting: "Die cutting",
-                    embossing: "Embossing",
-                    pasting: "Pasting",
-                    pvcPet: "PVC / PET",
-                    carriage: "Carriage",
-                    labour: "Labour",
-                  };
-                  return (
-                    <tr key={name} className={`border-t border-slate-100 transition-colors ${index % 2 === 0 ? "bg-white hover:bg-slate-50" : "bg-rose-50/60 hover:bg-rose-100/70"} ${zeroAmount ? "text-slate-400" : "text-slate-800"}`}>
-                      <th scope="row" className={`px-4 py-3.5 font-semibold ${zeroAmount ? "text-slate-400" : "text-slate-800"}`}>{labels[name] ?? name}</th>
-                      <td className={`max-w-xl px-4 py-3.5 leading-5 ${zeroAmount ? "text-slate-400" : "text-slate-500"}`}>{costingDetail(name)}</td>
-                      <td className={`whitespace-nowrap px-4 py-3.5 text-right font-semibold tabular-nums ${zeroAmount ? "text-slate-400" : "text-slate-900"}`}>
-                        {formatSellingPrice(amount)}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-              <tfoot className="border-t-2 border-[#c9d9e0] bg-[#edf4f6]">
-                <tr>
-                  <th scope="row" colSpan={2} className="px-4 py-4 text-sm font-bold text-slate-900">Total job cost</th>
-                  <td className="whitespace-nowrap px-4 py-4 text-right text-base font-bold tabular-nums text-[#214f66]">{formatSellingPrice(adminCostingResult.totalJobCost)}</td>
-                </tr>
-              </tfoot>
-              </table>
-            </div>
+          <div className="space-y-5 p-3 sm:p-5">
+            {costSummaries.map(({ label, result }, productIndex) => (
+              <section key={`${label}-${productIndex}`} className="space-y-2">
+                <header className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-xs font-semibold text-slate-900">
+                    Product {productIndex + 1}: {label}
+                  </h3>
+                  <span className="text-[10px] font-medium text-slate-500">
+                    Pricing v{result.pricingVersion}
+                  </span>
+                </header>
+                <div className="overflow-x-auto rounded-lg border border-slate-200">
+                  <table className="w-full min-w-[620px] border-collapse text-left text-xs">
+                    <thead className="bg-slate-50 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">
+                      <tr>
+                        <th scope="col" className="px-4 py-3.5">Process</th>
+                        <th scope="col" className="px-4 py-3.5">Details</th>
+                        <th scope="col" className="px-4 py-3.5 text-right">Amount</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {Object.entries(result.moduleCosts).map(([name, amount], index) => {
+                        const zeroAmount = Number(amount) === 0;
+                        const labels: Record<string, string> = {
+                          paper: "Paper",
+                          printing: "Printing",
+                          lamination: "Lamination",
+                          treatment: "Treatment",
+                          corrosion: "Corrosion",
+                          dieMaking: "Die making",
+                          dieCutting: "Die cutting",
+                          embossing: "Embossing",
+                          pasting: "Pasting",
+                          pvcPet: "PVC / PET",
+                          carriage: "Carriage",
+                          labour: "Labour",
+                        };
+                        return (
+                          <tr key={name} className={`border-t border-slate-100 transition-colors ${index % 2 === 0 ? "bg-white hover:bg-slate-50" : "bg-rose-50/60 hover:bg-rose-100/70"} ${zeroAmount ? "text-slate-400" : "text-slate-800"}`}>
+                            <th scope="row" className={`px-4 py-3.5 font-semibold ${zeroAmount ? "text-slate-400" : "text-slate-800"}`}>{labels[name] ?? name}</th>
+                            <td className={`max-w-xl px-4 py-3.5 leading-5 ${zeroAmount ? "text-slate-400" : "text-slate-500"}`}>{result.details[name] ?? costingDetail(name, result.metrics)}</td>
+                            <td className={`whitespace-nowrap px-4 py-3.5 text-right font-semibold tabular-nums ${zeroAmount ? "text-slate-400" : "text-slate-900"}`}>
+                              {formatSellingPrice(amount)}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                    <tfoot className="border-t-2 border-[#c9d9e0] bg-[#edf4f6]">
+                      <tr>
+                        <th scope="row" colSpan={2} className="px-4 py-4 text-sm font-bold text-slate-900">Total job cost</th>
+                        <td className="whitespace-nowrap px-4 py-4 text-right text-base font-bold tabular-nums text-[#214f66]">{formatSellingPrice(result.totalJobCost)}</td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+              </section>
+            ))}
           </div>
         </section>
       )}
@@ -1078,12 +1208,13 @@ export function ProductionCostingForm({
                 onChange={(event) => {
                   setPaper({
                     ...paper,
-                    paperType: event.target.value as PaperType,
+                    paperType: event.target.value as PaperType | "",
                     presetId: "",
                   });
                 }}
                 className={controlClass}
               >
+                <option value="">Select paper type</option>
                 {paperTypes.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
               </select>
             </Field>
@@ -1339,7 +1470,7 @@ export function ProductionCostingForm({
         </Panel>
       )}
 
-      {!finalizedStatus && !loading && (
+      {!finalizedStatus && !formLoading && (
         <div
           role={currentStepMissing.length > 0 ? "alert" : "status"}
           className={`flex items-start gap-3 rounded-lg border px-4 py-3.5 text-xs ${currentStepMissing.length > 0 ? "border-red-300 bg-red-50 text-red-900" : "border-emerald-300 bg-emerald-50 text-emerald-900"}`}
@@ -1353,10 +1484,14 @@ export function ProductionCostingForm({
             <p className="font-semibold">
               {currentStepMissing.length > 0
                 ? step === visibleSteps.length - 1
-                  ? "Complete these fields to calculate price:"
+                  ? finalizationOnly
+                    ? "Complete these fields before finalizing:"
+                    : "Complete these fields to calculate price:"
                   : "Complete these fields before continuing:"
                 : step === visibleSteps.length - 1
-                  ? "All required fields are complete. You can calculate the price."
+                  ? finalizationOnly
+                    ? "All products are ready. You can finalize the quotation."
+                    : "All required fields are complete. You can calculate the price."
                   : "This step is ready. You can continue."}
             </p>
             {currentStepMissing.length > 0 && (
@@ -1369,9 +1504,9 @@ export function ProductionCostingForm({
       {!finalizedStatus && <div className="flex items-center justify-between gap-3">
         <button type="button" disabled={step === 0} onClick={() => setStep(step - 1)} className="inline-flex h-10 items-center gap-2 rounded-md border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"><ArrowLeft size={14} /> Back</button>
         {step < visibleSteps.length - 1 ? (
-          <button type="button" disabled={loading || currentStepMissing.length > 0} onClick={() => setStep(step + 1)} className="inline-flex h-10 items-center gap-2 rounded-md bg-[#214f66] px-4 text-xs font-semibold text-white hover:bg-[#193f52] disabled:cursor-not-allowed disabled:opacity-50">Continue <ArrowRight size={14} /></button>
+          <button type="button" disabled={formLoading || currentStepMissing.length > 0} onClick={() => setStep(step + 1)} className="inline-flex h-10 items-center gap-2 rounded-md bg-[#214f66] px-4 text-xs font-semibold text-white hover:bg-[#193f52] disabled:cursor-not-allowed disabled:opacity-50">Continue <ArrowRight size={14} /></button>
         ) : (
-          <button type="button" disabled={pending || loading || currentStepMissing.length > 0} onClick={() => void submit()} className="inline-flex h-10 items-center gap-2 rounded-md bg-[#214f66] px-4 text-xs font-semibold text-white hover:bg-[#193f52] disabled:cursor-not-allowed disabled:opacity-50">{pending ? "Calculating securely…" : "Calculate price"}</button>
+          <button type="button" disabled={pending || formLoading || currentStepMissing.length > 0} onClick={() => void submit()} className="inline-flex h-10 items-center gap-2 rounded-md bg-[#214f66] px-4 text-xs font-semibold text-white hover:bg-[#193f52] disabled:cursor-not-allowed disabled:opacity-50">{pending ? (finalizationOnly ? "Finalizing quotation…" : "Calculating securely…") : finalizationOnly ? "Finalize quotation" : embedded ? "Save product costing" : "Calculate price"}</button>
         )}
       </div>}
       {savedQuote && finalizedStatus && (

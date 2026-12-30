@@ -62,6 +62,16 @@ const productSnapshotSchema = new Schema(
   { _id: false },
 );
 
+const quotationLineItemSchema = new Schema(
+  {
+    product: { type: Schema.Types.ObjectId, ref: "Product" },
+    productSnapshot: { type: productSnapshotSchema, required: true },
+    productionSpecifications: { type: Schema.Types.Mixed },
+    costingSnapshot: { type: Schema.Types.ObjectId, ref: "CostingSnapshot" },
+  },
+  { timestamps: false },
+);
+
 const pdfMetadataSchema = new Schema(
   {
     generatedAt: { type: Date, required: true },
@@ -80,6 +90,7 @@ const quotationSchema = new Schema(
     clientSnapshot: { type: clientSnapshotSchema },
     product: { type: Schema.Types.ObjectId, ref: "Product" },
     productSnapshot: { type: productSnapshotSchema },
+    lineItems: { type: [quotationLineItemSchema], default: [] },
     productionSpecifications: { type: Schema.Types.Mixed },
     costingSnapshot: { type: Schema.Types.ObjectId, ref: "CostingSnapshot" },
     sellingPriceSnapshot: { type: Schema.Types.Mixed },

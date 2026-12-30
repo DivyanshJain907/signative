@@ -61,9 +61,15 @@ export async function GET(request: Request) {
       }
     }
     if (params.get("product")) {
-      listQuery
-        .where("productSnapshot.name")
-        .regex(new RegExp(escapeRegex(params.get("product")!), "i"));
+      const productExpression = new RegExp(escapeRegex(params.get("product")!), "i");
+      listQuery.and([
+        {
+          $or: [
+            { "productSnapshot.name": productExpression },
+            { "lineItems.productSnapshot.name": productExpression },
+          ],
+        },
+      ]);
     }
     const query = params.get("q")?.trim();
     if (query) {
@@ -105,7 +111,7 @@ export async function GET(request: Request) {
     const [records, total] = await Promise.all([
       listQuery
         .select(
-          "quotationNumber client clientSnapshot.name clientSnapshot.companyName productSnapshot.name productSnapshot.description productSnapshot.dimensions salesPersonName status createdBy updatedBy createdAt updatedAt notes finalSellingPrice grandTotal items sellingPriceSnapshot approvalRequired validUntil revision",
+          "quotationNumber client clientSnapshot.name clientSnapshot.companyName productSnapshot.name productSnapshot.description productSnapshot.dimensions lineItems.productSnapshot.name salesPersonName status createdBy updatedBy createdAt updatedAt notes finalSellingPrice grandTotal items sellingPriceSnapshot approvalRequired validUntil revision",
         )
         .populate("client", "name companyName")
         .populate("createdBy", "name")
@@ -117,11 +123,19 @@ export async function GET(request: Request) {
     ]);
 
     const quotations = records.map((record) => {
+      const productNames = (record.lineItems ?? [])
+        .map((lineItem) => lineItem.productSnapshot?.name)
+        .filter((name): name is string => Boolean(name));
       const response: Record<string, unknown> = {
         _id: record._id.toString(),
         quotationNumber: record.quotationNumber,
         client: record.clientSnapshot ?? record.client,
-        product: record.productSnapshot,
+        product: productNames.length > 1
+          ? {
+              ...record.productSnapshot,
+              name: productNames.join(", "),
+            }
+          : record.productSnapshot,
         salesPersonName: record.salesPersonName,
         status: record.status,
         createdBy: record.createdBy,
@@ -162,6 +176,12 @@ export async function POST(request: Request) {
   let session: mongoose.ClientSession | undefined;
   try {
     const actor = await requireUser();
+    if (!Quotation.schema.path("lineItems")) {
+      return NextResponse.json(
+        { error: "The quotation schema has not reloaded yet. Restart the application server, then create the quotation again." },
+        { status: 503 },
+      );
+    }
     const parsed = quotationDraftSchema.safeParse(await request.json());
     if (!parsed.success) throw parsed.error;
     if (
@@ -267,6 +287,26 @@ export async function POST(request: Request) {
                     imageData: parsed.data.productImageData,
                   },
                 }),
+            lineItems: [
+              {
+                ...(product ? { product: product._id } : {}),
+                productSnapshot: product
+                  ? {
+                      productId: product._id,
+                      name: product.name,
+                      description:
+                        parsed.data.productDescription ?? product.description,
+                      dimensions: parsed.data.productDimensions,
+                      imageData: parsed.data.productImageData,
+                    }
+                  : {
+                      name: parsed.data.productName!,
+                      description: parsed.data.productDescription,
+                      dimensions: parsed.data.productDimensions,
+                      imageData: parsed.data.productImageData,
+                    },
+              },
+            ],
             status: "DRAFT",
             approvalRequired,
             notes: parsed.data.notes,
@@ -302,6 +342,7 @@ export async function POST(request: Request) {
           quotationNumber: quotation.quotationNumber,
           client: quotation.clientSnapshot,
           product: quotation.productSnapshot,
+          lineItemId: quotation.lineItems?.[0]?._id.toString(),
           salesPersonName: quotation.salesPersonName,
           status: quotation.status,
           createdAt: quotation.createdAt,

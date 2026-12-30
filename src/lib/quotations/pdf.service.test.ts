@@ -13,6 +13,11 @@ test("generates a multi-page client PDF without serializing internal pricing", a
     validUntil: new Date("2026-12-31T00:00:00.000Z"),
     client: { name: "Example Client", companyName: "Example Company" },
     product: { name: "Printed carton", dimensions: "10 × 5 × 3 in" },
+    products: Array.from({ length: 20 }, (_, index) => ({
+      name: `Carton ${index + 1}`,
+      quantity: 1,
+      quotedAmount: index === 0 ? 130000 : 0,
+    })),
     specifications: {
       paper: {
         paperType: "SBS",
@@ -33,9 +38,6 @@ test("generates a multi-page client PDF without serializing internal pricing", a
       taxEnabled: true,
       taxLabel: "GST",
       taxRatePercent: 18,
-      paymentTerms: `50% advance. ${"Payment terms apply to each confirmed production batch. ".repeat(20)}`,
-      deliveryTerms: `Delivery scheduling is subject to final artwork approval. ${"Delivery terms apply to the agreed dispatch plan. ".repeat(20)}`,
-      conditions: `Specifications and pricing are subject to final client approval. ${"All production begins only after artwork and written terms are confirmed. ".repeat(30)}`,
     },
   };
   const dtoWithPrivateData = Object.assign(publicDetails, {
@@ -51,9 +53,44 @@ test("generates a multi-page client PDF without serializing internal pricing", a
   await parser.destroy();
   assert.ok(pdf.length > 2000);
   assert.ok((contents.match(/\/Type \/Page\b/g) ?? []).length > 1);
-  assert.ok(extracted.text.includes("Example Client"));
+  assert.ok(extracted.text.includes("Example Company"));
   assert.ok(extracted.text.includes("₹1,30,000.00"));
+  assert.ok(extracted.text.includes("GST & Freight"));
+  assert.ok(extracted.text.includes("15-20 working days"));
+  assert.ok(extracted.text.includes("Transit Packaging"));
+  assert.ok(extracted.text.includes("www.signativeshop.com"));
   assert.ok(!extracted.text.includes("987654.32"));
   assert.ok(!extracted.text.includes("999999.99"));
   assert.ok(!extracted.text.includes("PRIVATE_RATE_42"));
+});
+
+test("renders the quotation table with each product's quantity and unit rate", async () => {
+  const pdf = await generateQuotationPdf({
+    quotationNumber: "SIGN/2026-27/0002",
+    quotationDate: new Date("2026-12-01T00:00:00.000Z"),
+    client: { name: "Example Client" },
+    salesPersonName: "Example Salesperson",
+    product: { name: "First product" },
+    products: [
+      { name: "Small carton", dimensions: "8 × 4 in", quantity: 100, quotedAmount: 30 },
+      { name: "Large carton", dimensions: "12 × 6 in", quantity: 50, quotedAmount: 70 },
+    ],
+    finalSellingPrice: "100.00",
+    company: {
+      name: "SIGNATIVE",
+      taxEnabled: false,
+      taxLabel: "GST",
+      taxRatePercent: 0,
+    },
+  });
+  const parser = new PDFParse({ data: pdf });
+  const extracted = await parser.getText();
+  await parser.destroy();
+  assert.ok(extracted.text.includes("CUSTOMIZED PRODUCT QUOTATION"));
+  assert.ok(extracted.text.includes("Quotation No."));
+  assert.ok(extracted.text.includes("Sales Person"));
+  assert.ok(extracted.text.includes("Small carton"));
+  assert.ok(extracted.text.includes("Large carton"));
+  assert.ok(extracted.text.includes("₹0.30"));
+  assert.ok(extracted.text.includes("₹1.40"));
 });

@@ -53,6 +53,39 @@ export async function GET(_request: Request, { params }: RouteContext) {
       description: "",
       dimensions: "",
     };
+    const quotationLines = quotation.lineItems?.length
+      ? quotation.lineItems
+      : [{
+          productSnapshot: product,
+          productionSpecifications: quotation.productionSpecifications,
+        }];
+    const products = quotationLines.map((line, index) => {
+      const lineProduct = line.productSnapshot ?? product;
+      const specifications =
+        line.productionSpecifications ??
+        (index === 0 ? quotation.productionSpecifications : undefined);
+      const paper = specifications?.paper as
+        | Record<string, unknown>
+        | undefined;
+      const item = quotation.items?.[index];
+      return {
+        name: lineProduct.name,
+        description: lineProduct.description ?? "",
+        dimensions: lineProduct.dimensions ?? "",
+        imageData: lineProduct.imageData ?? undefined,
+        specifications,
+        quantity: Math.max(
+          1,
+          Number(
+            item?.quantity ??
+              paper?.totalBoxes ??
+              Number(paper?.numberOfSheets ?? 1) *
+                Number(paper?.boxesPerSheet ?? 1),
+          ),
+        ),
+        quotedAmount: item?.quotedAmount,
+      };
+    });
     const finalSellingPrice =
       quotation.finalSellingPrice ?? String(quotation.grandTotal);
     if (!finalSellingPrice || !Number.isFinite(Number(finalSellingPrice))) {
@@ -81,12 +114,14 @@ export async function GET(_request: Request, { params }: RouteContext) {
             phone: client?.phone ?? undefined,
             address: client?.address ?? undefined,
           },
+      salesPersonName: quotation.salesPersonName ?? undefined,
       product: {
         name: product.name,
         description: product.description ?? "",
         dimensions: product.dimensions ?? "",
         imageData: product.imageData ?? undefined,
       },
+      products,
       specifications: quotation.productionSpecifications as
         | Record<string, unknown>
         | undefined,
@@ -96,9 +131,6 @@ export async function GET(_request: Request, { params }: RouteContext) {
         email: company?.email,
         phone: company?.phone,
         address: company?.address,
-        paymentTerms: company?.paymentTerms,
-        deliveryTerms: company?.deliveryTerms,
-        conditions: company?.quotationConditions,
         authorizedSignatory: company?.authorizedSignatory,
         taxEnabled: company?.taxEnabled ?? false,
         taxLabel: company?.taxLabel ?? "GST",

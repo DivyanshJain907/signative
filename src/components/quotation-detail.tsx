@@ -9,6 +9,20 @@ type QuotationDetailRecord = {
   quotationNumber: string;
   client?: { name?: string; companyName?: string; email?: string; phone?: string; address?: string };
   product?: { name?: string; description?: string; dimensions?: string };
+  lineItems?: Array<{
+    _id: string;
+    product?: { name?: string; description?: string; dimensions?: string };
+    productionSpecifications?: Record<string, unknown>;
+    costed?: boolean;
+    costingSnapshot?: {
+      totalJobCost?: string;
+      totalJobCostExact?: string;
+      moduleCosts?: Record<string, string>;
+      pricingVersion?: number;
+      calculationMetrics?: Record<string, unknown>;
+    };
+  }>;
+  items?: Array<{ description: string; quantity: number; quotedAmount: number }>;
   salesPersonName?: string;
   productionSpecifications?: Record<string, unknown>;
   status: string;
@@ -42,7 +56,7 @@ type RevisionEntry = {
   createdAt: string;
 };
 
-const money = (value: string | undefined) =>
+const money = (value: string | number | undefined) =>
   value === undefined
     ? "—"
     : `₹${Number(value).toLocaleString("en-IN", {
@@ -91,6 +105,46 @@ function KeyValueTable({ rows }: { rows: Array<{ label: string; value?: string }
       <tbody className="divide-y divide-slate-100">
         {rows.map(({ label, value }) => <SpecLine key={label} label={label} value={value || "—"} />)}
       </tbody>
+    </table>
+  </div>;
+}
+
+function CostingBreakdownTable({
+  moduleCosts,
+  total,
+  specifications,
+  metrics,
+}: {
+  moduleCosts: Record<string, string>;
+  total?: string;
+  specifications?: Record<string, unknown>;
+  metrics?: Record<string, unknown>;
+}) {
+  return <div className="overflow-x-auto rounded-lg border border-rose-200">
+    <table className="w-full min-w-[620px] text-xs">
+      <thead className="bg-rose-100/70 text-[10px] font-semibold uppercase tracking-wide text-rose-900">
+        <tr>
+          <th scope="col" className="px-3 py-2.5 text-left">Process</th>
+          <th scope="col" className="px-3 py-2.5 text-left">Details</th>
+          <th scope="col" className="px-3 py-2.5 text-right">Amount</th>
+        </tr>
+      </thead>
+      <tbody className="divide-y divide-rose-100">
+        {Object.entries(moduleCosts).map(([name, value], index) => {
+          const zeroAmount = Number(value) === 0;
+          return <tr key={name} className={`${index % 2 === 0 ? "bg-white" : "bg-rose-50/70"} ${zeroAmount ? "text-rose-300" : "text-slate-900"}`}>
+            <th scope="row" className={`px-3 py-2.5 text-left font-semibold ${zeroAmount ? "text-rose-400" : "text-slate-900"}`}>{moduleCostLabels[name] ?? name}</th>
+            <td className={`px-3 py-2.5 leading-5 ${zeroAmount ? "text-rose-400" : "text-slate-600"}`}>{costingModuleDetail(specifications, metrics, name)}</td>
+            <td className={`whitespace-nowrap px-3 py-2.5 text-right font-semibold tabular-nums ${zeroAmount ? "text-rose-400" : "text-slate-900"}`}>{money(value)}</td>
+          </tr>;
+        })}
+      </tbody>
+      {total !== undefined && <tfoot className="border-t border-rose-200 bg-rose-50">
+        <tr>
+          <th scope="row" colSpan={2} className="px-3 py-3 text-left font-bold text-slate-900">Total job cost</th>
+          <td className="whitespace-nowrap px-3 py-3 text-right font-bold tabular-nums text-slate-900">{money(total)}</td>
+        </tr>
+      </tfoot>}
     </table>
   </div>;
 }
@@ -344,7 +398,7 @@ export function QuotationDetail({
           <p className="mt-1 text-xs text-slate-500">{quotation.status.replaceAll("_", " ")} · Revision {quotation.revision}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {quotation.status === "DRAFT" && <Link href={`${basePath === "/admin" ? "/admin/costing-workflow" : "/employee/new-quotation"}?quotationId=${id}&editDetails=1`} className="inline-flex h-9 items-center rounded-md border border-slate-300 px-3 text-xs font-semibold text-slate-700">Continue editing quotation</Link>}
+          {quotation.status === "DRAFT" && <Link href={`${basePath}/new-quotation?quotationId=${id}&editDetails=1`} className="inline-flex h-9 items-center rounded-md border border-slate-300 px-3 text-xs font-semibold text-slate-700">Continue editing quotation</Link>}
           {canDownload && <a href={`/api/quotations/${id}/pdf`} className="inline-flex h-9 items-center rounded-md bg-[#214f66] px-3 text-xs font-semibold text-white">Download client PDF</a>}
           <button type="button" disabled={pending} onClick={() => void duplicate()} className="h-9 rounded-md border border-slate-300 px-3 text-xs font-semibold text-slate-700 disabled:opacity-50">Duplicate as draft</button>
         </div>
@@ -366,11 +420,35 @@ export function QuotationDetail({
           ]} />
         </section>
         <section className="rounded-lg border border-slate-200 bg-white p-5">
-          <h2 className="text-sm font-semibold text-slate-900">Product</h2>
+          <h2 className="text-sm font-semibold text-slate-900">{quotation.lineItems?.length ? "Products" : "Product"}</h2>
+          {quotation.lineItems?.length ? (
+            <div className="mt-3 space-y-3">
+              {quotation.lineItems.map((line, index) => (
+                <div key={line._id} className="rounded-md border border-slate-100 p-3">
+                  <KeyValueTable rows={[
+                    { label: "Name", value: line.product?.name },
+                    { label: "Description", value: line.product?.description },
+                    { label: "Dimensions", value: line.product?.dimensions },
+                    ...(quotation.items?.[index] ? [
+                      { label: "Quantity", value: quotation.items[index].quantity.toLocaleString("en-IN") },
+                      { label: "Allocated amount", value: money(quotation.items[index].quotedAmount) },
+                    ] : []),
+                    { label: "Production costing", value: line.costed ? "Complete" : "Pending" },
+                    ...(role === "ADMIN" && line.costingSnapshot ? [
+                      { label: "Production cost", value: money(line.costingSnapshot.totalJobCostExact ?? line.costingSnapshot.totalJobCost) },
+                    ] : []),
+                  ]} />
+                </div>
+              ))}
+            </div>
+          ) : (
+            <KeyValueTable rows={[
+              { label: "Name", value: quotation.product?.name },
+              { label: "Description", value: quotation.product?.description },
+              { label: "Dimensions", value: quotation.product?.dimensions },
+            ]} />
+          )}
           <KeyValueTable rows={[
-            { label: "Name", value: quotation.product?.name },
-            { label: "Description", value: quotation.product?.description },
-            { label: "Dimensions", value: quotation.product?.dimensions },
             ...(quotation.validUntil ? [{ label: "Valid until", value: new Date(quotation.validUntil).toLocaleDateString("en-IN") }] : []),
             ...(quotation.finalSellingPrice ? [{ label: "Final selling price", value: money(quotation.finalSellingPrice) }] : []),
           ]} />
@@ -380,7 +458,20 @@ export function QuotationDetail({
 
       {role === "EMPLOYEE" && <section className="rounded-lg border border-slate-200 bg-white p-5">
         <h2 className="text-sm font-semibold text-slate-900">Production specifications</h2>
-        {quotation.productionSpecifications ? (
+        {quotation.lineItems?.length ? (
+          <div className="space-y-4">
+            {quotation.lineItems.map((line, index) => (
+              <div key={line._id}>
+                <h3 className="mb-1 text-xs font-semibold text-slate-700">
+                  {line.product?.name ?? `Product ${index + 1}`}
+                </h3>
+                {line.productionSpecifications
+                  ? <ProductionSpecifications specifications={line.productionSpecifications} />
+                  : <p className="text-xs text-slate-500">Production specifications have not been added.</p>}
+              </div>
+            ))}
+          </div>
+        ) : quotation.productionSpecifications ? (
           <ProductionSpecifications specifications={quotation.productionSpecifications} />
         ) : <p className="mt-2 text-xs text-slate-500">Production specifications have not been added.</p>}
       </section>}
@@ -389,26 +480,53 @@ export function QuotationDetail({
         <section className="rounded-xl border border-rose-200 bg-white p-5 shadow-sm">
           <h2 className="text-sm font-semibold text-rose-950">Internal costing · administrator only</h2>
           <KeyValueTable rows={[
-            { label: "Total production cost", value: money(costingSnapshot.totalJobCostExact ?? costingSnapshot.totalJobCost) },
+            { label: "Total production cost", value: money(quotation.sellingPriceSnapshot?.productionCost ?? costingSnapshot.totalJobCostExact ?? costingSnapshot.totalJobCost) },
             { label: "Uplift slab", value: quotation.sellingPriceSnapshot?.upliftSlabName },
             { label: "Uplift percentage", value: quotation.sellingPriceSnapshot?.upliftPercentage === undefined ? undefined : `${quotation.sellingPriceSnapshot.upliftPercentage}%` },
             { label: "Selling price", value: money(quotation.sellingPriceSnapshot?.sellingPrice) },
             { label: "Profit amount", value: money(quotation.sellingPriceSnapshot?.profitAmount) },
             { label: "Pricing version", value: String(costingSnapshot.pricingVersion ?? "—") },
           ]} />
-          {costingSnapshot.moduleCosts && <div className="mt-4 overflow-x-auto border-t border-rose-100 pt-4">
-            <table className="w-full min-w-[620px] overflow-hidden rounded-lg border border-rose-200 text-xs">
-              <thead className="bg-rose-100/70 text-[10px] font-semibold uppercase tracking-wide text-rose-900"><tr><th scope="col" className="px-3 py-2.5 text-left">Process</th><th scope="col" className="px-3 py-2.5 text-left">Details</th><th scope="col" className="px-3 py-2.5 text-right">Amount</th></tr></thead>
-              <tbody className="divide-y divide-rose-100">{Object.entries(costingSnapshot.moduleCosts).map(([name, value], index) => {
-                const zeroAmount = Number(value) === 0;
-                return <tr key={name} className={`${index % 2 === 0 ? "bg-white" : "bg-rose-50/70"} ${zeroAmount ? "text-rose-300" : "text-slate-900"}`}>
-                  <th scope="row" className={`px-3 py-2.5 text-left font-semibold ${zeroAmount ? "text-rose-400" : "text-slate-900"}`}>{moduleCostLabels[name] ?? name}</th>
-                  <td className={`px-3 py-2.5 leading-5 ${zeroAmount ? "text-rose-400" : "text-slate-600"}`}>{costingModuleDetail(quotation.productionSpecifications, costingSnapshot.calculationMetrics, name)}</td>
-                  <td className={`whitespace-nowrap px-3 py-2.5 text-right font-semibold tabular-nums ${zeroAmount ? "text-rose-400" : "text-slate-900"}`}>{money(value)}</td>
-                </tr>;
-              })}</tbody>
-            </table>
-          </div>}
+          {quotation.lineItems?.length ? (
+            <div className="mt-4 space-y-5 border-t border-rose-100 pt-4">
+              {quotation.lineItems.map((line, index) => (
+                <section key={line._id} className="space-y-2">
+                  <header className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-xs font-semibold text-slate-900">
+                      Product {index + 1}: {line.product?.name ?? "Product"}
+                    </h3>
+                    <span className="text-[10px] text-slate-500">
+                      {line.costingSnapshot?.pricingVersion
+                        ? `Pricing v${line.costingSnapshot.pricingVersion} · `
+                        : ""}
+                      {money(line.costingSnapshot?.totalJobCostExact ?? line.costingSnapshot?.totalJobCost)}
+                    </span>
+                  </header>
+                  {line.costingSnapshot?.moduleCosts ? (
+                    <CostingBreakdownTable
+                      moduleCosts={line.costingSnapshot.moduleCosts}
+                      total={line.costingSnapshot.totalJobCostExact ?? line.costingSnapshot.totalJobCost}
+                      specifications={line.productionSpecifications}
+                      metrics={line.costingSnapshot.calculationMetrics}
+                    />
+                  ) : (
+                    <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                      Detailed costing is not available for this product.
+                    </p>
+                  )}
+                </section>
+              ))}
+            </div>
+          ) : costingSnapshot.moduleCosts ? (
+            <div className="mt-4 border-t border-rose-100 pt-4">
+              <CostingBreakdownTable
+                moduleCosts={costingSnapshot.moduleCosts}
+                total={costingSnapshot.totalJobCostExact ?? costingSnapshot.totalJobCost}
+                specifications={quotation.productionSpecifications}
+                metrics={costingSnapshot.calculationMetrics}
+              />
+            </div>
+          ) : null}
         </section>
       )}
 

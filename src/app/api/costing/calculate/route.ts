@@ -28,8 +28,7 @@ export async function POST(request: Request) {
     await connectToDatabase();
     const [quotation, activePricing] = await Promise.all([
       Quotation.findById(parsedInput.data.quotationId)
-        .select("quotationNumber createdBy status")
-        .lean(),
+        .select("quotationNumber createdBy status lineItems"),
       PricingConfigurationModel.findOne({ isActive: true }).lean(),
     ]);
     if (
@@ -42,10 +41,28 @@ export async function POST(request: Request) {
         { status: 404 },
       );
     }
+    const lineItems = quotation.lineItems ?? [];
     if (quotation.status !== "DRAFT") {
       return NextResponse.json(
         { error: "Production specifications can only be changed on a draft quotation." },
         { status: 409 },
+      );
+    }
+    const lineItemId =
+      parsedInput.data.lineItemId ??
+      (lineItems.length === 1
+        ? lineItems[0]._id.toString()
+        : undefined);
+    if (lineItems.length > 1 && !lineItemId) {
+      return NextResponse.json(
+        { error: "Select a product line in the multi-product quotation before costing." },
+        { status: 409 },
+      );
+    }
+    if (lineItemId && !quotation.lineItems?.id(lineItemId)) {
+      return NextResponse.json(
+        { error: "Product line not found in this quotation." },
+        { status: 404 },
       );
     }
     if (!activePricing) {
@@ -95,6 +112,9 @@ export async function POST(request: Request) {
     );
     const snapshot = await CostingSnapshotModel.create({
       quotation: quotation._id,
+      ...(lineItemId
+        ? { lineItem: lineItemId }
+        : {}),
       employee: actor.id,
       pricingConfiguration: activePricing._id,
       pricingVersion: activePricing.version,
@@ -110,16 +130,43 @@ export async function POST(request: Request) {
       totalJobCostExact: result.total.toString(),
       calculatedAt,
     });
-    await Quotation.updateOne(
-      { _id: quotation._id, status: "DRAFT" },
-      {
-        $set: {
-          costingSnapshot: snapshot._id,
-          productionSpecifications: parsedInput.data,
-          updatedBy: actor.id,
+    if (lineItemId) {
+      const firstLineItem = lineItems[0]?._id.toString() === lineItemId;
+      const updateFields: Record<string, unknown> = {
+        "lineItems.$.costingSnapshot": snapshot._id,
+        "lineItems.$.productionSpecifications": parsedInput.data,
+        updatedBy: actor.id,
+      };
+      if (firstLineItem) {
+        updateFields.costingSnapshot = snapshot._id;
+        updateFields.productionSpecifications = parsedInput.data;
+      }
+      const updateResult = await Quotation.updateOne(
+        {
+          _id: quotation._id,
+          status: "DRAFT",
+          "lineItems._id": parsedInput.data.lineItemId,
         },
-      },
-    );
+        { $set: updateFields },
+      );
+      if (updateResult.modifiedCount !== 1) {
+        return NextResponse.json(
+          { error: "Product line could not be updated with its costing snapshot." },
+          { status: 409 },
+        );
+      }
+    } else {
+      await Quotation.updateOne(
+        { _id: quotation._id, status: "DRAFT" },
+        {
+          $set: {
+            costingSnapshot: snapshot._id,
+            productionSpecifications: parsedInput.data,
+            updatedBy: actor.id,
+          },
+        },
+      );
+    }
 
     await writeAuditLog({
       actorId: actor.id,

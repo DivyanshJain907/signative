@@ -7,9 +7,9 @@ import { CostingRuleError } from "@/lib/costing/errors";
 import { connectToDatabase } from "@/lib/db";
 import { pricingConfigurationSchema } from "@/lib/costing/schemas";
 import {
-  calculateSellingPrice,
   selectUpliftSlab,
 } from "@/lib/quotations/selling-price.service";
+import { calculateMultiLineSellingPrice } from "@/lib/quotations/multi-product-pricing.service";
 import { finalizeQuotationSchema } from "@/lib/quotations/schemas";
 import { CompanySettings } from "@/models/CompanySettings";
 import { CostingSnapshotModel } from "@/models/costing/CostingSnapshot";
@@ -40,23 +40,43 @@ export async function POST(request: Request, { params }: RouteContext) {
     if (quotation.status !== "DRAFT") {
       return NextResponse.json({ error: "Only draft quotations can be finalized." }, { status: 409 });
     }
-    if (!quotation.costingSnapshot) {
+    const lineItems = quotation.lineItems ?? [];
+    const quotationLines = lineItems.length
+      ? lineItems
+      : quotation.costingSnapshot
+        ? [
+            {
+              _id: quotation._id,
+              productSnapshot: quotation.productSnapshot,
+              productionSpecifications: quotation.productionSpecifications,
+              costingSnapshot: quotation.costingSnapshot,
+            },
+          ]
+        : [];
+    if (quotationLines.length === 0 || quotationLines.some((line) => !line.costingSnapshot)) {
       return NextResponse.json(
-        { error: "Complete production costing before finalizing this quotation." },
+        { error: "Complete production costing for every product before finalizing this quotation." },
         { status: 409 },
       );
     }
 
-    const [snapshot, activePricing, settings] = await Promise.all([
-      CostingSnapshotModel.findById(quotation.costingSnapshot).lean(),
+    const snapshotIds = quotationLines.map((line) => line.costingSnapshot!);
+    const [snapshots, activePricing, settings] = await Promise.all([
+      CostingSnapshotModel.find({ _id: { $in: snapshotIds } }).lean(),
       PricingConfigurationModel.findOne({ isActive: true }).lean(),
       CompanySettings.findOne({ key: "company" })
         .select("quotationValidityDays")
         .lean(),
     ]);
-    if (!snapshot) {
+    const snapshotsById = new Map(
+      snapshots.map((snapshot) => [snapshot._id.toString(), snapshot]),
+    );
+    const lineSnapshots = quotationLines.map((line) =>
+      snapshotsById.get(line.costingSnapshot!.toString()),
+    );
+    if (lineSnapshots.some((snapshot) => !snapshot)) {
       return NextResponse.json(
-        { error: "The linked production costing snapshot could not be found." },
+        { error: "A linked product costing snapshot could not be found." },
         { status: 409 },
       );
     }
@@ -81,22 +101,38 @@ export async function POST(request: Request, { params }: RouteContext) {
       actor.role,
       pricing,
     );
-    const calculation = calculateSellingPrice(
-      snapshot.totalJobCostExact ?? snapshot.totalJobCost,
+    const calculation = calculateMultiLineSellingPrice(
+      lineSnapshots.map(
+        (snapshot) => snapshot!.totalJobCostExact ?? snapshot!.totalJobCost,
+      ),
       slab.percentage,
       pricing,
     );
     const approvalRequired = pricing.sellingPrice.approvalRequired;
     const status = approvalRequired ? "PENDING_APPROVAL" : "APPROVED";
     const now = new Date();
-    const quantity = Math.max(
-      1,
-      Number(
-        snapshot.inputs.paper.totalBoxes ??
-          Number(snapshot.inputs.paper.numberOfSheets) *
-            Number(snapshot.inputs.paper.boxesPerSheet),
-      ),
-    );
+    const items = quotationLines.map((line, index) => {
+      const snapshot = lineSnapshots[index]!;
+      const quantity = Math.max(
+        1,
+        Number(
+          snapshot.inputs.paper.totalBoxes ??
+            Number(snapshot.inputs.paper.numberOfSheets) *
+              Number(snapshot.inputs.paper.boxesPerSheet),
+        ),
+      );
+      const productName = line.productSnapshot?.name ?? "Packaging product";
+      const dimensions = line.productSnapshot?.dimensions;
+      return {
+        description: dimensions ? `${productName} · ${dimensions}` : productName,
+        quantity,
+        quotedAmount: Number(calculation.lineSellingPrices[index]),
+      };
+    });
+    quotation.costingSnapshot = quotationLines[0].costingSnapshot;
+    quotation.productionSpecifications =
+      quotationLines[0].productionSpecifications ??
+      lineSnapshots[0]!.inputs;
     quotation.status = status;
     quotation.approvalRequired = approvalRequired;
     quotation.sellingPriceSnapshot = {
@@ -112,13 +148,7 @@ export async function POST(request: Request, { params }: RouteContext) {
     };
     quotation.finalSellingPrice = calculation.sellingPrice;
     quotation.grandTotal = Number(calculation.sellingPrice);
-    quotation.set("items", [
-      {
-        description: quotation.productSnapshot?.name ?? "Packaging product",
-        quantity,
-        quotedAmount: Number(calculation.sellingPrice),
-      },
-    ]);
+    quotation.set("items", items);
     quotation.validUntil = new Date(
       now.getTime() +
         (settings?.quotationValidityDays ?? 30) * 24 * 60 * 60 * 1000,
