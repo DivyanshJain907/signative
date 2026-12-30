@@ -108,6 +108,44 @@ export async function GET(_request: Request, { params }: RouteContext) {
   }
 }
 
+export async function DELETE(_request: Request, { params }: RouteContext) {
+  try {
+    const actor = await requireUser("ADMIN");
+    const { id } = await params;
+    if (!isValidObjectId(id)) {
+      return NextResponse.json({ error: "Quotation not found." }, { status: 404 });
+    }
+
+    await connectToDatabase();
+    const quotation = await Quotation.findById(id)
+      .select("quotationNumber status")
+      .lean();
+    if (!quotation) {
+      return NextResponse.json({ error: "Quotation not found." }, { status: 404 });
+    }
+
+    const result = await Quotation.deleteOne({ _id: id });
+    if (result.deletedCount !== 1) {
+      return NextResponse.json({ error: "Quotation not found." }, { status: 404 });
+    }
+
+    await writeAuditLog({
+      actorId: actor.id,
+      action: "quotation.deleted",
+      entityType: "Quotation",
+      entityId: id,
+      details: {
+        quotationNumber: quotation.quotationNumber,
+        status: quotation.status,
+        costingSnapshotsPreserved: true,
+      },
+    });
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    return handleApiError(error);
+  }
+}
+
 export async function PATCH(request: Request, { params }: RouteContext) {
   try {
     const actor = await requireUser();

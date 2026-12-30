@@ -3,7 +3,6 @@
 import {
   ArrowUpRight,
   Building2,
-  Calculator,
   ClipboardList,
   FileText,
   Users,
@@ -85,14 +84,16 @@ export function DashboardHome({ role }: { role: UserRole }) {
               : "Your quotation activity and assigned client records."}
           </p>
         </div>
-        <Link
-          href={isAdmin ? "/admin/calculator" : "/employee/new-quotation"}
-          prefetch={false}
-          className="inline-flex h-10 items-center justify-center gap-2 self-start rounded-md bg-[#a51e2a] px-4 text-xs font-semibold text-white hover:bg-[#861722] sm:self-auto"
-        >
-          {isAdmin ? "Open price calculator" : "Create quotation"}
-          {isAdmin ? <Calculator size={16} /> : <ArrowUpRight size={15} />}
-        </Link>
+        {!isAdmin && (
+          <Link
+            href="/employee/new-quotation"
+            prefetch={false}
+            className="inline-flex h-10 items-center justify-center gap-2 self-start rounded-md bg-[#a51e2a] px-4 text-xs font-semibold text-white hover:bg-[#861722] sm:self-auto"
+          >
+            Create quotation
+            <ArrowUpRight size={15} />
+          </Link>
+        )}
       </div>
 
       {error && (

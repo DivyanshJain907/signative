@@ -18,6 +18,13 @@ export async function GET() {
 
     return NextResponse.json({
       configurationVersion: active?.version ?? null,
+      printingMachines: config.printing.machines.map((machine) => ({
+        id: machine.id,
+        name: machine.name,
+        machineLength: machine.machineLength,
+        machineBreadth: machine.machineBreadth,
+        allowRotation: machine.allowRotation,
+      })),
       presets: config.paper.presets.map((preset) => ({
         id: preset.id,
         name: preset.name,

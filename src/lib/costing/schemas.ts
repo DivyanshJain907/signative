@@ -289,6 +289,9 @@ export const costingInputSchema = costingSpecificationsBaseSchema
 
 export const costingPreviewInputSchema = costingSpecificationsBaseSchema
   .extend({
+    printing: costingSpecificationsBaseSchema.shape.printing.extend({
+      machineId: z.string().trim().min(1).max(64).optional(),
+    }),
     rateOverrides: z.object({
       paperRatePerKg: nonNegative,
       hotFoilingBlockCharge: nonNegative.optional(),

@@ -18,9 +18,15 @@ import type {
 export function calculateJobCost(
   input: CostingSpecifications,
   pricing: PricingConfiguration,
+  printingMachineId?: string,
 ) {
   const paper = calculatePaper(input.paper, pricing);
-  const printing = calculatePrinting(input.paper, input.printing, pricing);
+  const printing = calculatePrinting(
+    input.paper,
+    input.printing,
+    pricing,
+    printingMachineId,
+  );
   const lamination = calculateLamination(
     input.paper,
     input.laminations,
@@ -96,6 +102,7 @@ export function calculateJobCost(
 export function calculateConfiguredJobCost(
   input: CostingSpecifications,
   pricing: PricingConfiguration,
+  printingMachineId?: string,
 ) {
   let normalizedInput = normalizeCostingDimensions(input);
   if (normalizedInput.paper.presetId) {
@@ -120,5 +127,5 @@ export function calculateConfiguredJobCost(
       },
     };
   }
-  return calculateJobCost(normalizedInput, pricing);
+  return calculateJobCost(normalizedInput, pricing, printingMachineId);
 }

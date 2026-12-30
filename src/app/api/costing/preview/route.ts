@@ -47,7 +47,12 @@ export async function POST(request: Request) {
       );
     }
 
-    const { rateOverrides, ...specifications } = parsedInput.data;
+    const {
+      rateOverrides,
+      printing: { machineId: printingMachineId, ...printing },
+      ...otherSpecifications
+    } = parsedInput.data;
+    const specifications = { ...otherSpecifications, printing };
     const pricing = configResult.data;
     const blockCharges = { ...pricing.treatment.hotFoiling.blockCharges };
     if (
@@ -97,7 +102,11 @@ export async function POST(request: Request) {
         embossBlockCharge,
       },
     };
-    const result = calculateConfiguredJobCost(specifications, previewPricing);
+    const result = calculateConfiguredJobCost(
+      specifications,
+      previewPricing,
+      printingMachineId,
+    );
     return NextResponse.json({
       pricingVersion: activePricing.version,
       moduleCosts: Object.fromEntries(

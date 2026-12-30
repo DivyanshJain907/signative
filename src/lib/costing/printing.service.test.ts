@@ -48,6 +48,18 @@ test("both-side printing doubles the configured single-side slab rate", () => {
   assert.equal(result.cost.toString(), "500");
 });
 
+test("manual printing machine selection overrides automatic size matching", () => {
+  const result = calculatePrinting(
+    { ...paper, length: 50, breadth: 60 },
+    { side: "SINGLE_SIDE" },
+    pricing,
+    "MACHINE_2",
+  );
+
+  assert.equal(result.machineId, "MACHINE_2");
+  assert.equal(result.cost.toString(), "100");
+});
+
 for (const { length, breadth, machineId } of [
   { length: 19, breadth: 26, machineId: "MACHINE_1" },
   { length: 20, breadth: 30, machineId: "MACHINE_2" },

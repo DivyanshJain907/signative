@@ -1,5 +1,7 @@
 "use client";
 
+import { Calculator } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 type Snapshot = {
@@ -271,10 +273,20 @@ export function CostingSnapshotsPanel() {
 
   return (
     <section className="space-y-5">
-      <header>
-        <p className="text-xs font-medium text-slate-500">Confidential · administrator only</p>
-        <h1 className="mt-1 text-[25px] font-semibold tracking-tight text-slate-900">Costing snapshots</h1>
-        <p className="mt-1 text-sm text-slate-500">Immutable internal production calculations tied to their pricing-configuration versions.</p>
+      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <div>
+          <p className="text-xs font-medium text-slate-500">Confidential · administrator only</p>
+          <h1 className="mt-1 text-[25px] font-semibold tracking-tight text-slate-900">Costing snapshots</h1>
+          <p className="mt-1 text-sm text-slate-500">Immutable internal production calculations tied to their pricing-configuration versions.</p>
+        </div>
+        <Link
+          href="/admin/calculator"
+          prefetch={false}
+          className="inline-flex h-10 items-center justify-center gap-2 self-start rounded-md bg-[#a51e2a] px-4 text-xs font-semibold text-white hover:bg-[#861722] sm:self-auto"
+        >
+          Open price calculator
+          <Calculator size={16} />
+        </Link>
       </header>
       {error && <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">{error}</p>}
       <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">

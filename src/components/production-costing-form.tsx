@@ -77,12 +77,20 @@ type ProductPreset = {
   gsm: number;
   paperType: PaperType;
 };
+type PrintingMachineOption = {
+  id: string;
+  name: string;
+  machineLength: number;
+  machineBreadth: number;
+  allowRotation: boolean;
+};
 type PaperType =
   | "SBS"
   | "WHITE_BACK_DUPLEX"
   | "GREY_BACK_DUPLEX"
   | "ART_PAPER"
   | "ART_CARD";
+type CalculatorPaperRates = Record<PaperType, string>;
 type PaperForm = {
   presetId: string;
   length: string;
@@ -99,7 +107,7 @@ type PvcEntry = {
   sides: string;
 };
 type FoilPatch = { length: string; breadth: string };
-type Options = { presets: ProductPreset[]; configurationVersion: number | null; varnishEnabled: boolean; warning?: string | null };
+type Options = { presets: ProductPreset[]; printingMachines: PrintingMachineOption[]; configurationVersion: number | null; varnishEnabled: boolean; warning?: string | null };
 
 const productionSteps = [
   "Paper",
@@ -118,6 +126,13 @@ const paperTypes: Array<{ value: PaperType; label: string }> = [
   { value: "ART_PAPER", label: "Art Paper (90-170 GSM)" },
   { value: "ART_CARD", label: "Art Card (170-350 GSM)" },
 ];
+const emptyCalculatorPaperRates: CalculatorPaperRates = {
+  SBS: "",
+  WHITE_BACK_DUPLEX: "",
+  GREY_BACK_DUPLEX: "",
+  ART_PAPER: "",
+  ART_CARD: "",
+};
 const laminationOptions = [
   ["GLOSSY", "Glossy"],
   ["MATT", "Matt"],
@@ -167,8 +182,10 @@ export function ProductionCostingForm({
   const [dimensionUnit, setDimensionUnit] = useState<DimensionUnit>(initialDimensionUnit);
   const previousInitialDimensionUnit = useRef(initialDimensionUnit);
   const [paper, setPaper] = useState(initialPaper);
-  const [paperRatePerKg, setPaperRatePerKg] = useState("");
+  const [calculatorPaperRates, setCalculatorPaperRates] = useState(emptyCalculatorPaperRates);
+  const [calculatorRatesSaving, setCalculatorRatesSaving] = useState(false);
   const [side, setSide] = useState<"NONE" | "SINGLE_SIDE" | "BOTH_SIDES">("SINGLE_SIDE");
+  const [printingMachineOverride, setPrintingMachineOverride] = useState("");
   const [laminations, setLaminations] = useState<string[]>([]);
   const [laminationDoubleSide, setLaminationDoubleSide] = useState(false);
   const [hotFoiling, setHotFoiling] = useState({ required: false, patches: [{ length: "", breadth: "" }] as FoilPatch[], blockRequired: false, blockType: "" as "" | "SMALL" | "BIG" });
@@ -197,6 +214,21 @@ export function ProductionCostingForm({
   const [canSelectUplift, setCanSelectUplift] = useState(false);
   const [finalizedStatus, setFinalizedStatus] = useState("");
   const [finalSellingPrice, setFinalSellingPrice] = useState("");
+  const paperRatePerKg = calculatorPaperRates[paper.paperType];
+  const paperLengthInches = isPositiveNumber(paper.length)
+    ? Number(convertDimensionForDisplay(paper.length, dimensionUnit, "INCHES"))
+    : undefined;
+  const paperBreadthInches = isPositiveNumber(paper.breadth)
+    ? Number(convertDimensionForDisplay(paper.breadth, dimensionUnit, "INCHES"))
+    : undefined;
+  const automaticPrintingMachine =
+    paperLengthInches !== undefined && paperBreadthInches !== undefined
+      ? selectAutomaticPrintingMachine(
+          paperLengthInches,
+          paperBreadthInches,
+          options?.printingMachines ?? [],
+        )
+      : undefined;
   const visibleSteps = calculatorMode ? productionSteps : steps;
 
   useEffect(() => {
@@ -238,7 +270,22 @@ export function ProductionCostingForm({
         if (!active) return;
         setOptions(optionsBody);
 
-        if (calculatorMode) return;
+        if (calculatorMode) {
+          if (role === "ADMIN") {
+            const ratesResponse = await fetch("/api/admin/calculator-paper-rates", {
+              cache: "no-store",
+            });
+            const ratesBody = await ratesResponse.json();
+            if (!ratesResponse.ok) {
+              throw new Error(ratesBody.error ?? "Calculator paper rates could not be loaded.");
+            }
+            if (!active) return;
+            setCalculatorPaperRates(
+              calculatorRatesFromResponse(ratesBody.ratesPerKg),
+            );
+          }
+          return;
+        }
         const requestedQuote =
           initialQuotationId ||
           new URLSearchParams(window.location.search).get("quotationId");
@@ -285,7 +332,7 @@ export function ProductionCostingForm({
     };
     void load();
     return () => { active = false; };
-  }, [calculatorMode, initialQuotationId]);
+  }, [calculatorMode, initialQuotationId, role]);
 
   useEffect(() => {
     if (!quotationId) return;
@@ -410,15 +457,19 @@ export function ProductionCostingForm({
     missingFields.push("total boxes");
   }
   if (!complexity) missingFields.push("die complexity");
-  const activePvcPet = pvcPet.filter(
-    (material) => material.length.trim() !== "" || material.breadth.trim() !== "",
-  );
+  const activePvcPet = pasting.window === "NONE"
+    ? []
+    : pvcPet.filter(
+        (material) => material.length.trim() !== "" || material.breadth.trim() !== "",
+      );
   if (hotFoiling.required) {
     hotFoiling.patches.forEach((patch, index) => {
       if (!isPositiveNumber(patch.length)) missingFields.push(`foiling patch ${index + 1} length`);
       if (!isPositiveNumber(patch.breadth)) missingFields.push(`foiling patch ${index + 1} breadth`);
     });
-    if (hotFoiling.blockRequired && !hotFoiling.blockType) missingFields.push("hot foiling block type");
+    if (!calculatorMode && hotFoiling.blockRequired && !hotFoiling.blockType) {
+      missingFields.push("hot foiling block type");
+    }
     if (
       calculatorMode &&
       hotFoiling.blockRequired &&
@@ -430,7 +481,9 @@ export function ProductionCostingForm({
   if (corrosion.required && !corrosion.type) {
     missingFields.push("corrosion type");
   }
-  if (newDie.required && !newDie.type) missingFields.push("die type");
+  if (!calculatorMode && newDie.required && !newDie.type) {
+    missingFields.push("die type");
+  }
   if (
     calculatorMode &&
     newDie.required &&
@@ -445,18 +498,20 @@ export function ProductionCostingForm({
   ) {
     missingFields.push("emboss block rate");
   }
-  pvcPet.forEach((material, index) => {
-    if (material.length.trim() === "" && material.breadth.trim() === "") return;
-    if (!isPositiveNumber(material.length)) {
-      missingFields.push(`PVC/PET ${index + 1} length`);
-    }
-    if (!isPositiveNumber(material.breadth)) {
-      missingFields.push(`PVC/PET ${index + 1} breadth`);
-    }
-    if (!isPositiveInteger(material.sides)) {
-      missingFields.push(`PVC/PET ${index + 1} side count`);
-    }
-  });
+  if (pasting.window !== "NONE") {
+    pvcPet.forEach((material, index) => {
+      if (material.length.trim() === "" && material.breadth.trim() === "") return;
+      if (!isPositiveNumber(material.length)) {
+        missingFields.push(`PVC/PET ${index + 1} length`);
+      }
+      if (!isPositiveNumber(material.breadth)) {
+        missingFields.push(`PVC/PET ${index + 1} breadth`);
+      }
+      if (!isPositiveInteger(material.sides)) {
+        missingFields.push(`PVC/PET ${index + 1} side count`);
+      }
+    });
+  }
 
   const missingByStep = [
     missingFields.filter((field) =>
@@ -502,7 +557,6 @@ export function ProductionCostingForm({
 
   function applyPreset(id: string) {
     const preset = options?.presets.find((item) => item.id === id);
-    if (calculatorMode) setPaperRatePerKg("");
     setPaper(
       preset
         ? {
@@ -516,6 +570,58 @@ export function ProductionCostingForm({
           }
         : { ...paper, presetId: "" },
     );
+  }
+
+  async function saveCalculatorPaperRates() {
+    const invalidRate = paperTypes.find(
+      ({ value }) =>
+        calculatorPaperRates[value].trim() !== "" &&
+        !isNonNegativeNumber(calculatorPaperRates[value]),
+    );
+    if (invalidRate) {
+      setError(`Enter a valid non-negative rate for ${invalidRate.label}.`);
+      setSuccess("");
+      return;
+    }
+
+    setError("");
+    setSuccess("");
+    setCalculatorRatesSaving(true);
+    try {
+      const ratesPerKg = paperTypes.reduce<Record<PaperType, number | null>>(
+        (rates, { value }) => {
+          const rate = calculatorPaperRates[value].trim();
+          rates[value] = rate === "" ? null : Number(rate);
+          return rates;
+        },
+        {
+          SBS: null,
+          WHITE_BACK_DUPLEX: null,
+          GREY_BACK_DUPLEX: null,
+          ART_PAPER: null,
+          ART_CARD: null,
+        },
+      );
+      const response = await fetch("/api/admin/calculator-paper-rates", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ratesPerKg }),
+      });
+      const body = await response.json();
+      if (!response.ok) {
+        throw new Error(body.error ?? "Calculator paper rates could not be saved.");
+      }
+      setCalculatorPaperRates(calculatorRatesFromResponse(body.ratesPerKg));
+      setSuccess("Calculator paper rates saved.");
+    } catch (reason) {
+      setError(
+        reason instanceof Error
+          ? reason.message
+          : "Calculator paper rates could not be saved.",
+      );
+    } finally {
+      setCalculatorRatesSaving(false);
+    }
   }
 
   async function submit() {
@@ -537,7 +643,12 @@ export function ProductionCostingForm({
         totalBoxes: Number(paper.totalBoxes),
         paperType: paper.paperType,
       },
-      printing: { side },
+      printing: {
+        side,
+        ...(calculatorMode && printingMachineOverride
+          ? { machineId: printingMachineOverride }
+          : {}),
+      },
       laminations,
       laminationDoubleSide,
       treatment: {
@@ -547,7 +658,9 @@ export function ProductionCostingForm({
             ? { patches: hotFoiling.patches.map((patch) => ({ length: Number(patch.length), breadth: Number(patch.breadth) })) }
             : {}),
           blockRequired: hotFoiling.blockRequired,
-          ...(hotFoiling.blockRequired ? { blockType: hotFoiling.blockType } : {}),
+          ...(hotFoiling.blockRequired
+            ? { blockType: hotFoiling.blockType || (calculatorMode ? "SMALL" : "") }
+            : {}),
         },
         hybridUv,
         spotUv,
@@ -560,7 +673,9 @@ export function ProductionCostingForm({
       dieCutting: {
         complexity,
         newDieRequired: newDie.required,
-        ...(newDie.required ? { dieType: newDie.type } : {}),
+        ...(newDie.required
+          ? { dieType: newDie.type || (calculatorMode ? "NORMAL" : "") }
+          : {}),
         embossBlockRequired,
       },
       pasting,
@@ -664,7 +779,7 @@ export function ProductionCostingForm({
     };
     const treatmentDetails = [
       hotFoiling.required
-        ? `Hot foiling · ${hotFoiling.patches.length} patch${hotFoiling.patches.length === 1 ? "" : "es"}${hotFoiling.blockRequired ? ` · ${hotFoiling.blockType === "SMALL" ? "Small" : "Big"} block` : ""}`
+        ? `Hot foiling · ${hotFoiling.patches.length} patch${hotFoiling.patches.length === 1 ? "" : "es"}${hotFoiling.blockRequired ? (calculatorMode ? " · Block required" : ` · ${hotFoiling.blockType === "SMALL" ? "Small" : "Big"} block`) : ""}`
         : "",
       hybridUv.required ? `Hybrid UV${hybridUv.blanketRequired ? " · blanket" : ""}${hybridUv.plateRequired ? " · plate" : ""}` : "",
       spotUv.required ? `Spot UV${spotUv.positiveRequired ? " · positive" : ""}${spotUv.frameRequired ? " · frame" : ""}` : "",
@@ -681,13 +796,18 @@ export function ProductionCostingForm({
     switch (name) {
       case "paper":
         return `${paper.length} × ${paper.breadth} ${unit} · ${paper.gsm} GSM · ${paperTypeLabel} · ${paper.sheets} sheets`;
-      case "printing":
+      case "printing": {
         if (side === "NONE") return "Not required";
+        const machineId = adminCostingResult?.metrics?.printingMachineId;
+        const machineName = options?.printingMachines.find(
+          (machine) => machine.id === machineId,
+        )?.name ?? machineId;
         return [
           side === "SINGLE_SIDE" ? "Single side" : "Both sides",
-          adminCostingResult?.metrics?.printingMachineId ? `Machine ${adminCostingResult.metrics.printingMachineId}` : "",
+          machineName ? `Machine ${machineName}` : "",
           adminCostingResult?.metrics?.chargeablePrintingSheets ? `${adminCostingResult.metrics.chargeablePrintingSheets} chargeable sheets` : "",
         ].filter(Boolean).join(" · ");
+      }
       case "lamination":
         return laminations.length
           ? `${laminations.map((item) => laminationLabels[item] ?? item).join(", ")} · ${laminationDoubleSide ? "Both sides" : "Single side"}`
@@ -697,7 +817,11 @@ export function ProductionCostingForm({
       case "corrosion":
         return corrosion.required ? `${corrosion.type === "WHITE" ? "White" : "Brown"} corrosion` : "Not required";
       case "dieMaking":
-        return newDie.required ? `New ${newDie.type === "NORMAL" ? "normal" : "hard"} die` : "No new die";
+        return newDie.required
+          ? calculatorMode
+            ? "New die"
+            : `New ${newDie.type === "NORMAL" ? "normal" : "hard"} die`
+          : "No new die";
       case "dieCutting":
         return [
           complexity === "LESS_TECHNICAL" ? "Easy" : complexity === "TECHNICAL" ? "Medium" : "Hard",
@@ -712,7 +836,7 @@ export function ProductionCostingForm({
           .map((item) => pastingLabels[item] ?? item)
           .join(" · ") || "None selected";
       case "pvcPet":
-        return pvcPet
+        return (pasting.window === "NONE" ? [] : pvcPet)
           .filter((item) => item.length && item.breadth)
           .map((item) => `${item.material.replaceAll("_", " ")} ${item.length} × ${item.breadth} ${unit} · ${item.sides} window${item.sides === "1" ? "" : "s"}`)
           .join("; ") || "None selected";
@@ -728,7 +852,8 @@ export function ProductionCostingForm({
   return (
     <section className="mx-auto max-w-5xl space-y-5">
       {!embedded && !finalizedStatus && (
-        <header>
+        <header className={calculatorMode ? "flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between" : ""}>
+          <div className="min-w-0 flex-1">
           <Link href="/admin" className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-[#a51e2a]">
             <ArrowLeft size={14} /> Dashboard
           </Link>
@@ -745,8 +870,44 @@ export function ProductionCostingForm({
           </p>
           {calculatorMode && (
             <p className="mt-3 rounded-lg border border-[#f5d2d5] bg-[#fff7f7] px-4 py-3 text-xs text-[#7f1d27]">
-              This result is temporary and no calculator data is saved.
+              Calculation results are temporary. Paper rates saved here are calculator-only defaults and do not change quotation pricing.
             </p>
+          )}
+          </div>
+          {calculatorMode && role === "ADMIN" && (
+            <section className="w-full rounded-lg border border-slate-200 bg-white p-3 shadow-sm xl:max-w-md" aria-label="Calculator paper rates">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <h2 className="text-xs font-semibold text-slate-800">Paper rates</h2>
+                <span className="text-[10px] text-slate-500">₹ per kg</span>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {paperTypes.map((option) => (
+                  <label key={option.value} className="block min-w-0 text-[10px] font-medium text-slate-600">
+                    <span className="block truncate">{option.label}</span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="any"
+                      value={calculatorPaperRates[option.value]}
+                      onChange={(event) => setCalculatorPaperRates((current) => ({
+                        ...current,
+                        [option.value]: event.target.value,
+                      }))}
+                      className="mt-1 h-8 w-full rounded-md border border-slate-300 px-2 text-xs font-normal text-slate-900 outline-none focus:border-[#527b8d]"
+                      aria-label={`${option.label} paper rate per kg`}
+                    />
+                  </label>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => void saveCalculatorPaperRates()}
+                disabled={calculatorRatesSaving}
+                className="mt-2 h-8 rounded-md bg-[#214f66] px-3 text-[11px] font-semibold text-white hover:bg-[#173d50] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {calculatorRatesSaving ? "Saving..." : "Save paper rates"}
+              </button>
+            </section>
           )}
         </header>
       )}
@@ -898,12 +1059,14 @@ export function ProductionCostingForm({
                 {DIMENSION_UNIT_OPTIONS.map((unit) => <option key={unit.value} value={unit.value}>{unit.label}</option>)}
               </select>
             </Field>}
-            <Field label="Product preset">
-              <select value={paper.presetId} onChange={(event) => applyPreset(event.target.value)} className={controlClass}>
-                <option value="">Manual configuration</option>
-                {options?.presets.map((preset) => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
-              </select>
-            </Field>
+            {!calculatorMode && (
+              <Field label="Product preset">
+                <select value={paper.presetId} onChange={(event) => applyPreset(event.target.value)} className={controlClass}>
+                  <option value="">Manual configuration</option>
+                  {options?.presets.map((preset) => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
+                </select>
+              </Field>
+            )}
             <NumberField label={`Paper length (${dimensionUnitShortLabel(dimensionUnit)})`} value={paper.length} onChange={(value) => setPaper({ ...paper, length: value, presetId: "" })} required />
             <NumberField label={`Paper breadth (${dimensionUnitShortLabel(dimensionUnit)})`} value={paper.breadth} onChange={(value) => setPaper({ ...paper, breadth: value, presetId: "" })} required />
             <NumberField label="GSM" value={paper.gsm} onChange={(value) => setPaper({ ...paper, gsm: value, presetId: "" })} required />
@@ -918,34 +1081,81 @@ export function ProductionCostingForm({
                     paperType: event.target.value as PaperType,
                     presetId: "",
                   });
-                  if (calculatorMode) setPaperRatePerKg("");
                 }}
                 className={controlClass}
               >
                 {paperTypes.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
               </select>
             </Field>
-            {calculatorMode && (
-              <RateField
-                label={`${paperTypes.find((option) => option.value === paper.paperType)?.label ?? paper.paperType} rate per kg (₹)`}
-                value={paperRatePerKg}
-                onChange={setPaperRatePerKg}
-                required
-              />
-            )}
           </div>
         </Panel>
       )}
 
       {step === 1 && (
         <Panel title="Printing" detail="The machine and chargeable slab are selected automatically. Both-side printing costs twice the single-side rate.">
-          <Field label="Printing side">
-            <select value={side} onChange={(event) => setSide(event.target.value as typeof side)} className={controlClass}>
-              <option value="NONE">None</option>
-              <option value="SINGLE_SIDE">Single side</option>
-              <option value="BOTH_SIDES">Both sides</option>
-            </select>
-          </Field>
+          <div className="space-y-3">
+            <Field label="Printing required?">
+              <div className="flex flex-wrap gap-5">
+                <Check
+                  label="Yes"
+                  checked={side !== "NONE"}
+                  onChange={(checked) => setSide(checked ? "SINGLE_SIDE" : "NONE")}
+                />
+                <Check
+                  label="No"
+                  checked={side === "NONE"}
+                  onChange={(checked) => setSide(checked ? "NONE" : "SINGLE_SIDE")}
+                />
+              </div>
+            </Field>
+            {side !== "NONE" && (
+              <Field label="Printing side">
+                <div className="flex flex-wrap gap-5">
+                  <Check
+                    label="Single side"
+                    checked={side === "SINGLE_SIDE"}
+                    onChange={(checked) => setSide(checked ? "SINGLE_SIDE" : "BOTH_SIDES")}
+                  />
+                  <Check
+                    label="Both sides"
+                    checked={side === "BOTH_SIDES"}
+                    onChange={(checked) => setSide(checked ? "BOTH_SIDES" : "SINGLE_SIDE")}
+                  />
+                </div>
+              </Field>
+            )}
+            {calculatorMode && side !== "NONE" && (
+              <div className="space-y-2 border-t border-slate-100 pt-3">
+                <p className="text-xs text-slate-600">
+                  Automatically selected machine:{" "}
+                  <span className="font-semibold text-slate-800">
+                    {automaticPrintingMachine
+                      ? `${automaticPrintingMachine.name} (${automaticPrintingMachine.id})`
+                      : "Enter a paper size to find a compatible machine"}
+                  </span>
+                </p>
+                <Field label="Printing machine">
+                  <select
+                    value={printingMachineOverride}
+                    onChange={(event) => setPrintingMachineOverride(event.target.value)}
+                    className={controlClass}
+                  >
+                    <option value="">
+                      Use automatic selection
+                      {automaticPrintingMachine
+                        ? ` — ${automaticPrintingMachine.name}`
+                        : ""}
+                    </option>
+                    {options?.printingMachines.map((machine) => (
+                      <option key={machine.id} value={machine.id}>
+                        {machine.name} ({machine.id})
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              </div>
+            )}
+          </div>
         </Panel>
       )}
 
@@ -981,7 +1191,7 @@ export function ProductionCostingForm({
                       setHotFoiling({ ...hotFoiling, blockRequired, blockType: blockRequired ? hotFoiling.blockType : "" });
                       if (!blockRequired) setHotFoilingBlockCharge("");
                     }} />
-                    {hotFoiling.blockRequired && <Field label="Block type">
+                    {hotFoiling.blockRequired && !calculatorMode && <Field label="Block type">
                       <select value={hotFoiling.blockType} onChange={(event) => setHotFoiling({ ...hotFoiling, blockType: event.target.value as "" | "SMALL" | "BIG" })} className={controlClass}>
                         <option value="">Select block type</option>
                         <option value="SMALL">Small</option>
@@ -1031,7 +1241,7 @@ export function ProductionCostingForm({
 
       {step === 5 && (
         <Panel title="Die cutting and embossing" detail="Die cutting uses slab-rounded impressions after the configured buffer. Embossing production uses the actual sheet count.">
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-4">
             <Field label="Die complexity">
               <select value={complexity} onChange={(event) => setComplexity(event.target.value)} className={controlClass}>
                 <option value="">Select complexity</option>
@@ -1045,7 +1255,7 @@ export function ProductionCostingForm({
               setNewDie({ required, type: required ? newDie.type : "" });
               if (!required) setDieCreationCharge("");
             }}>
-              {newDie.required && <Field label="Die type">
+              {newDie.required && !calculatorMode && <Field label="Die type">
                 <select value={newDie.type} onChange={(event) => setNewDie({ ...newDie, type: event.target.value as typeof newDie.type })} className={controlClass}>
                   <option value="">Select die type</option>
                   <option value="NORMAL">Normal die</option>
@@ -1081,26 +1291,30 @@ export function ProductionCostingForm({
 
       {step === 6 && (
         <div className="space-y-4">
-          <Panel title="Pasting" detail="Rates are applied to total boxes. Window pasting is multiplied by the total PVC/PET side count when materials are selected. The fixed box and window size options are labeled in inches.">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <EnumSelect label="1. Window pasting" value={pasting.window} options={[["NONE", "Not required"], ["THREE_TO_FIVE_INCH", "3–5 inch window"], ["SIX_TO_TEN_INCH", "6–10 inch window"]]} onChange={(window) => setPasting({ ...pasting, window })} />
-            <EnumSelect label="2. Side pasting" value={pasting.side} options={[["NONE", "Not required"], ["AUTOMATIC", "Automatic"], ["MANUAL", "Manual"]]} onChange={(side) => setPasting({ ...pasting, side })} />
-            <EnumSelect label="3. Bottom pasting" value={pasting.bottom} options={[["NONE", "Not required"], ["FOUR_TO_SEVEN_INCH", "4–7 inch box"], ["EIGHT_TO_TWELVE_INCH", "8–12 inch box"]]} onChange={(bottom) => setPasting({ ...pasting, bottom })} />
-            <EnumSelect label="Optional side-tape pasting" value={pasting.sideTape} options={[["NONE", "Not required"], ["THREE_TO_FIVE_INCH", "3–5 inch joint"], ["SIX_TO_TEN_INCH", "6–10 inch joint"]]} onChange={(sideTape) => setPasting({ ...pasting, sideTape })} />
-          </div>
+          <Panel title="Pasting" detail="Choose whether window pasting is required. Window size options are labeled in inches.">
+            <OptionalCheckGroup label="1. Window pasting" value={pasting.window} options={[["THREE_TO_FIVE_INCH", "3–5 inch window"], ["SIX_TO_TEN_INCH", "6–10 inch window"]]} onChange={(window) => setPasting({ ...pasting, window })} />
           </Panel>
-          <Panel title="PVC / PET materials" detail={`Enter each material's length, breadth, and side count in ${dimensionUnitShortLabel(dimensionUnit)}. Dimensions are converted to inches before applying the administrator's per-square-inch rate.`}>
-            <div className="space-y-3">
-              {pvcPet.map((item, index) => (
-                <div key={index} className="grid gap-3 rounded-md border border-slate-100 bg-slate-50 p-3 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr_auto] lg:items-end">
-                  <EnumSelect label="Material" value={item.material} options={[["PVC_150_MICRON", "PVC 150 Micron"], ["PVC_250_MICRON", "PVC 250 Micron"], ["PET_250_MICRON", "PET 250 Micron"], ["PET_300_MICRON", "PET 300 Micron"]]} onChange={(material) => updatePvc(index, { material: material as PvcEntry["material"] })} />
-                  <NumberField label={`Length (${dimensionUnitShortLabel(dimensionUnit)})`} value={item.length} onChange={(length) => updatePvc(index, { length })} required />
-                  <NumberField label={`Breadth (${dimensionUnitShortLabel(dimensionUnit)})`} value={item.breadth} onChange={(breadth) => updatePvc(index, { breadth })} required />
-                  <NumberField label="Number of window" value={item.sides} onChange={(sides) => updatePvc(index, { sides })} required integer />
-                  <button type="button" aria-label={`Remove material ${index + 1}`} onClick={() => setPvcPet((items) => items.filter((_, itemIndex) => itemIndex !== index))} className="grid size-9 place-items-center rounded-md text-slate-500 hover:bg-red-50 hover:text-red-600"><Trash2 size={15} /></button>
-                </div>
-              ))}
-              <button type="button" onClick={() => setPvcPet((items) => [...items, { material: "PVC_150_MICRON", length: "", breadth: "", sides: "1" }])} className="inline-flex h-9 items-center gap-1.5 rounded-md border border-slate-300 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"><Plus size={14} /> Add PVC/PET material</button>
+          {pasting.window !== "NONE" && (
+            <Panel title="PVC / PET materials" detail={`Enter each material's length, breadth, and side count in ${dimensionUnitShortLabel(dimensionUnit)}. Dimensions are converted to inches before applying the administrator's per-square-inch rate. Window pasting is multiplied by the total PVC/PET side count.`}>
+              <div className="space-y-3">
+                {pvcPet.map((item, index) => (
+                  <div key={index} className="grid gap-3 rounded-md border border-slate-100 bg-slate-50 p-3 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr_auto] lg:items-end">
+                    <EnumSelect label="Material" value={item.material} options={[["PVC_150_MICRON", "PVC 150 Micron"], ["PVC_250_MICRON", "PVC 250 Micron"], ["PET_250_MICRON", "PET 250 Micron"], ["PET_300_MICRON", "PET 300 Micron"]]} onChange={(material) => updatePvc(index, { material: material as PvcEntry["material"] })} />
+                    <NumberField label={`Length (${dimensionUnitShortLabel(dimensionUnit)})`} value={item.length} onChange={(length) => updatePvc(index, { length })} required />
+                    <NumberField label={`Breadth (${dimensionUnitShortLabel(dimensionUnit)})`} value={item.breadth} onChange={(breadth) => updatePvc(index, { breadth })} required />
+                    <NumberField label="Number of window" value={item.sides} onChange={(sides) => updatePvc(index, { sides })} required integer />
+                    <button type="button" aria-label={`Remove material ${index + 1}`} onClick={() => setPvcPet((items) => items.filter((_, itemIndex) => itemIndex !== index))} className="grid size-9 place-items-center rounded-md text-slate-500 hover:bg-red-50 hover:text-red-600"><Trash2 size={15} /></button>
+                  </div>
+                ))}
+                <button type="button" onClick={() => setPvcPet((items) => [...items, { material: "PVC_150_MICRON", length: "", breadth: "", sides: "1" }])} className="inline-flex h-9 items-center gap-1.5 rounded-md border border-slate-300 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"><Plus size={14} /> Add PVC/PET material</button>
+              </div>
+            </Panel>
+          )}
+          <Panel title="Other pasting operations" detail="Rates are applied to total boxes. Fixed box size options are labeled in inches.">
+            <div className="space-y-4">
+              <OptionalCheckGroup label="2. Side pasting" value={pasting.side} options={[["AUTOMATIC", "Automatic"], ["MANUAL", "Manual"]]} onChange={(side) => setPasting({ ...pasting, side })} />
+              <OptionalCheckGroup label="3. Side-tape pasting" value={pasting.sideTape} options={[["THREE_TO_FIVE_INCH", "3–5 inch joint"], ["SIX_TO_TEN_INCH", "6–10 inch joint"]]} onChange={(sideTape) => setPasting({ ...pasting, sideTape })} />
+              <OptionalCheckGroup label="4. Bottom pasting" value={pasting.bottom} options={[["FOUR_TO_SEVEN_INCH", "4–7 inch box"], ["EIGHT_TO_TWELVE_INCH", "8–12 inch box"]]} onChange={(bottom) => setPasting({ ...pasting, bottom })} />
             </div>
           </Panel>
         </div>
@@ -1217,6 +1431,27 @@ function Check({ label, checked, onChange, disabled = false }: { label: string; 
   </label>;
 }
 
+function OptionalCheckGroup({ label, value, options, onChange }: { label: string; value: string; options: Array<[string, string]>; onChange: (value: string) => void }) {
+  return <Field label={label}>
+    <div className="flex flex-wrap gap-5">
+      <Check label="Yes" checked={value !== "NONE"} onChange={(checked) => onChange(checked ? options[0][0] : "NONE")} />
+      <Check label="No" checked={value === "NONE"} onChange={(checked) => onChange(checked ? "NONE" : options[0][0])} />
+    </div>
+    {value !== "NONE" && (
+      <div className="mt-2 flex flex-col">
+        {options.map(([optionValue, optionLabel], index) => (
+          <Check
+            key={optionValue}
+            label={optionLabel}
+            checked={value === optionValue}
+            onChange={(checked) => onChange(checked ? optionValue : options[index === 0 ? 1 : 0][0])}
+          />
+        ))}
+      </div>
+    )}
+  </Field>;
+}
+
 function ConditionalSection({ title, checked, disabled = false, onChange, children }: { title: string; checked: boolean; disabled?: boolean; onChange: (checked: boolean) => void; children: ReactNode }) {
   return <fieldset className="rounded-md border border-slate-200 p-3">
     <legend className="px-1 text-xs font-semibold text-slate-800">{title}</legend>
@@ -1250,6 +1485,50 @@ function isNonNegativeNumber(value: string) {
 function parseRate(value: string) {
   const number = Number(value);
   return value.trim() !== "" && Number.isFinite(number) ? number : undefined;
+}
+
+function calculatorRatesFromResponse(value: unknown): CalculatorPaperRates {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error("Calculator paper rates response is missing its rates.");
+  }
+  const ratesByType = value as Record<string, unknown>;
+  return paperTypes.reduce<CalculatorPaperRates>(
+    (rates, { value: paperType }) => {
+      const rate = ratesByType[paperType];
+      if (rate === undefined || rate === null) {
+        rates[paperType] = "";
+      } else if (typeof rate === "number" && Number.isFinite(rate) && rate >= 0) {
+        rates[paperType] = String(rate);
+      } else {
+        throw new Error(`Calculator paper rate for ${paperType} is invalid.`);
+      }
+      return rates;
+    },
+    { ...emptyCalculatorPaperRates },
+  );
+}
+
+function selectAutomaticPrintingMachine(
+  paperLength: number,
+  paperBreadth: number,
+  machines: PrintingMachineOption[],
+) {
+  return machines
+    .filter((machine) => {
+      const direct =
+        paperLength <= machine.machineLength &&
+        paperBreadth <= machine.machineBreadth;
+      const rotated =
+        machine.allowRotation &&
+        paperLength <= machine.machineBreadth &&
+        paperBreadth <= machine.machineLength;
+      return direct || rotated;
+    })
+    .sort(
+      (left, right) =>
+        left.machineLength * left.machineBreadth -
+        right.machineLength * right.machineBreadth,
+    )[0];
 }
 
 function isPositiveInteger(value: string) {

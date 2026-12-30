@@ -16,31 +16,36 @@ export function calculatePrinting(
   paper: CostingInput["paper"],
   input: CostingInput["printing"],
   pricing: PricingConfiguration,
+  machineId?: string,
 ) {
   if (input.side === "NONE") {
     return { cost: decimal(0), machineId: null, chargeableSheets: 0, side: input.side };
   }
 
-  const machine = pricing.printing.machines
-    .filter((candidate) => {
-      const direct =
-        paper.length <= candidate.machineLength &&
-        paper.breadth <= candidate.machineBreadth;
-      const rotated =
-        candidate.allowRotation &&
-        paper.length <= candidate.machineBreadth &&
-        paper.breadth <= candidate.machineLength;
-      return direct || rotated;
-    })
-    .sort(
-      (left, right) =>
-        left.machineLength * left.machineBreadth -
-        right.machineLength * right.machineBreadth,
-    )[0];
+  const machine = machineId
+    ? pricing.printing.machines.find((candidate) => candidate.id === machineId)
+    : pricing.printing.machines
+        .filter((candidate) => {
+          const direct =
+            paper.length <= candidate.machineLength &&
+            paper.breadth <= candidate.machineBreadth;
+          const rotated =
+            candidate.allowRotation &&
+            paper.length <= candidate.machineBreadth &&
+            paper.breadth <= candidate.machineLength;
+          return direct || rotated;
+        })
+        .sort(
+          (left, right) =>
+            left.machineLength * left.machineBreadth -
+            right.machineLength * right.machineBreadth,
+        )[0];
 
   if (!machine) {
     throw new CostingRuleError(
-      "No configured printing machine can handle the selected paper size.",
+      machineId
+        ? "The selected printing machine is not configured."
+        : "No configured printing machine can handle the selected paper size.",
       "MISSING_PRICING",
     );
   }
